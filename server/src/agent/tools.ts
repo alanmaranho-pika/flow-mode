@@ -1,6 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { events } from '../events.js';
 import { generateMusicBed } from '../gen/music.js';
+import { generateFirstCutImages } from '../gen/images.js';
 
 /**
  * Server-side agent tools (Anthropic input_schema shape). executeTool runs the
@@ -128,6 +129,10 @@ export async function executeTool(name: string, input: unknown): Promise<ToolOut
         action: { kind: 'add_block', block: { kind: 'storyboard', id: `blk_${Date.now().toString(36)}`, sceneIds: scenes.map((s) => s.id) } },
       });
       events.broadcast({ type: 'agent-action', action: { kind: 'set_status', status: 'storyboarding' } });
+
+      // Scene stills — fire-and-forget via Pika MCP (gpt-image-2). No-op if
+      // Pika isn't connected; the storyboard renders placeholders meanwhile.
+      generateFirstCutImages(scenes, aspect);
 
       // Music bed — part of the first cut by default. The agent opts out only
       // when it has a reason (audioPlan.music === false).

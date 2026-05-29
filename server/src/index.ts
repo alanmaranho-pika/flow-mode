@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { eventsRoutes } from './routes/events.js';
 import { chatRoutes } from './routes/chat.js';
 import { assetsRoutes } from './routes/assets.js';
+import { oauthRoutes } from './routes/oauth.js';
 
 const PORT = parseInt(process.env.FLOW_SERVER_PORT ?? '3090', 10);
 
@@ -36,6 +37,7 @@ async function main(): Promise<void> {
   await app.register(eventsRoutes);
   await app.register(chatRoutes);
   await app.register(assetsRoutes);
+  await app.register(oauthRoutes);
 
   await app.listen({ host: '127.0.0.1', port: PORT });
   app.log.info(`flow-studio server listening at http://127.0.0.1:${PORT}`);
