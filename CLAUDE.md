@@ -10,6 +10,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Package manager is **bun** (`bun.lock`, `bunfig.toml`). Scripts are plain Vite commands, so `npm run <script>` also works, but bun is canonical — don't add a `package-lock.json`.
 
+**Local setup:** bun must be installed per machine — `curl -fsSL https://bun.sh/install | bash` (then restart the shell or `source ~/.zshrc`), followed by `bun install`.
+
 - `bun install` — install deps (respects the 24h supply-chain guard below)
 - `bun dev` — dev server (Vite)
 - `bun run build` — production build (`build:dev` for development mode); this is the compile/type check gate — there is **no test suite**
