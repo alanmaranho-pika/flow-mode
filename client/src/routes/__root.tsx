@@ -8,7 +8,10 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 
+import { useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
+import { subscribeServerEvents } from "@/lib/sse";
+import { applyServerEvent } from "@/lib/serverEvents";
 import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
@@ -111,6 +114,11 @@ function RootShell({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+
+  // Subscribe once to the server's SSE event bus; the reducer applies each
+  // event to the store. Client-only (EventSource); the singleton in sse.ts
+  // tolerates HMR remounts.
+  useEffect(() => subscribeServerEvents(applyServerEvent), []);
 
   return (
     <QueryClientProvider client={queryClient}>

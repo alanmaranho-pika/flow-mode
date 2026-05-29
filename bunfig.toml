@@ -1,4 +1,8 @@
 [install]
+# Hoisted (flat) node_modules. bun's default isolated workspace linker puts
+# deps in a .bun/ store that Vite/Rollup can't traverse for transitive deps
+# (e.g. @tanstack/query-core via @tanstack/react-query) — hoisting fixes it.
+linker = "hoisted"
 # 24h supply-chain guard: skip package versions published less than a day ago.
 minimumReleaseAge = 86400
 # Each entry bypasses the 24h guard for one package — confirm with the user

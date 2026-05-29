@@ -10,6 +10,11 @@ dist/
 
 # Generated route tree is committed; build artifacts are not.
 
+# Server: generated media assets + agent state (memory, pending gens)
+server/assets/
+server/.agent/
+.agent/
+
 # Env / secrets (LOVABLE_API_KEY, ELEVENLABS_API_KEY, etc.)
 .env
 .env.*
