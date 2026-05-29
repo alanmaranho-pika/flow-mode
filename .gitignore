@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.output/
+.nitro/
+.tanstack/
+.wrangler/
+
+# Generated route tree is committed; build artifacts are not.
+
+# Env / secrets (LOVABLE_API_KEY, ELEVENLABS_API_KEY, etc.)
+.env
+.env.*
+!.env.example
+
+# npm lockfile — bun is the canonical package manager (see CLAUDE.md);
+# remove this line if the workspace standardizes on npm.
+package-lock.json
+
+# Editor / OS
+.DS_Store
+*.local
+.vscode/*
+!.vscode/extensions.json
+.idea/
