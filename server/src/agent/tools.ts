@@ -1,23 +1,34 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { events } from '../events.js';
 import { generateMusicBed } from '../gen/music.js';
-import { generateFirstCutImages } from '../gen/images.js';
+import { generateFirstCutImages, fireSceneImage } from '../gen/images.js';
+import { getSession, totalDuration, type SessionState } from './session.js';
 
 /**
  * Server-side agent tools (Anthropic input_schema shape). executeTool runs the
- * tool and broadcasts store-mutation events on the /events bus; the client's
- * applyServerEvent maps each onto a Zustand store action.
- *
- * Phase 2(B): the best-shot flow — set_brief + generate_first_cut produce a
- * script + storyboard in one move (no image generation yet; Phase 3 wires the
- * Pika MCP). Refinement edit-tools and optional ask_* probes come next.
+ * tool, broadcasts store-mutation events on the /events bus, and (for media)
+ * fires generation. A small per-session cache (session.ts) holds the aspect +
+ * scene prompts so edit tools can regenerate without the client round-tripping
+ * project state.
  */
+
+const SCENE_ITEM = {
+  type: 'object' as const,
+  properties: {
+    title: { type: 'string' },
+    description: { type: 'string' },
+    imagePrompt: { type: 'string', description: 'Vivid one-sentence visual prompt (subject, setting, lighting, mood, framing).' },
+    duration: { type: 'number', description: 'Seconds, usually 2-6.' },
+    kenBurns: { type: 'string', enum: ['in', 'out', 'left', 'right', 'none'] },
+    narration: { type: 'string', description: 'OPTIONAL voiceover line — include only if narration serves this video.' },
+  },
+  required: ['title', 'description', 'imagePrompt', 'duration'],
+};
 
 export const TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: 'set_brief',
-    description:
-      'Record the project title and a one-sentence logline. Call this first, then generate_first_cut in the same turn.',
+    description: 'Record the project title and a one-sentence logline. Call this first, then generate_first_cut in the same turn.',
     input_schema: {
       type: 'object',
       properties: {
@@ -30,7 +41,7 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: 'generate_first_cut',
     description:
-      "Produce the first cut in one move: title, logline, aspect, and 3-5 scenes with a script. Call this immediately after the user says what the video is about — do NOT interview first. Make confident best guesses for everything.",
+      'Produce the first cut in one move: title, logline, aspect, music plan, and 3-5 scenes with a script. Call this immediately after the user says what the video is about — do NOT interview first. Make confident best guesses for everything.',
     input_schema: {
       type: 'object',
       properties: {
@@ -41,36 +52,65 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
           type: 'object',
           description: 'Audio for the first cut. Include music BY DEFAULT.',
           properties: {
-            music: {
-              type: 'boolean',
-              description: 'Include a music bed? Default TRUE. Only set false if the video clearly should not have music (e.g. pure dialogue/voiceover, ASMR, or the user said no music).',
-            },
-            musicPrompt: {
-              type: 'string',
-              description: 'Genre / tempo / mood for the music bed, e.g. "warm acoustic indie folk, gentle fingerpicked guitar, ~80bpm, intimate". Required when music is true.',
-            },
+            music: { type: 'boolean', description: 'Include a music bed? Default TRUE. Only false if the video clearly should not have music (pure dialogue/voiceover, ASMR, or the user said no music).' },
+            musicPrompt: { type: 'string', description: 'Genre / tempo / mood, e.g. "warm acoustic indie folk, gentle, ~80bpm". Required when music is true.' },
           },
           required: ['music'],
         },
-        scenes: {
-          type: 'array',
-          minItems: 3,
-          maxItems: 5,
-          items: {
-            type: 'object',
-            properties: {
-              title: { type: 'string' },
-              description: { type: 'string' },
-              imagePrompt: { type: 'string', description: 'Vivid one-sentence visual prompt (subject, setting, lighting, mood, framing).' },
-              duration: { type: 'number', description: 'Seconds, usually 2-6.' },
-              kenBurns: { type: 'string', enum: ['in', 'out', 'left', 'right', 'none'] },
-              narration: { type: 'string', description: 'OPTIONAL voiceover line — include only if narration serves this video; omit otherwise.' },
-            },
-            required: ['title', 'description', 'imagePrompt', 'duration'],
-          },
-        },
+        scenes: { type: 'array', minItems: 3, maxItems: 5, items: SCENE_ITEM },
       },
       required: ['title', 'logline', 'aspect', 'audioPlan', 'scenes'],
+    },
+  },
+  {
+    name: 'patch_scene',
+    description:
+      "Refine a single scene in place. Pass only the fields that change. Changing imagePrompt re-renders that scene's still; other fields just update text/timing. Use this for 'make scene 2 darker', 'slow down the opening', 'change the narration on scene 3'.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        sceneId: { type: 'string', description: 'The scene id, e.g. "S2".' },
+        title: { type: 'string' },
+        description: { type: 'string' },
+        imagePrompt: { type: 'string', description: 'New full visual prompt — triggers a re-render of this scene.' },
+        duration: { type: 'number' },
+        kenBurns: { type: 'string', enum: ['in', 'out', 'left', 'right', 'none'] },
+        narration: { type: 'string' },
+      },
+      required: ['sceneId'],
+    },
+  },
+  {
+    name: 'regenerate_scene_image',
+    description: "Re-render a scene's still from its current prompt (e.g. 'try scene 1 again', 'give me another take'). Optionally pass a tweaked imagePrompt.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        sceneId: { type: 'string' },
+        imagePrompt: { type: 'string', description: 'Optional new prompt; if omitted, reuses the scene\'s current prompt.' },
+      },
+      required: ['sceneId'],
+    },
+  },
+  {
+    name: 'set_scene_count',
+    description: "Replace the whole scene list — for 'cut it to 4 scenes', 'add a beat', reordering, or a structural rethink. Provide the COMPLETE new scene list (3-5). All stills re-render.",
+    input_schema: {
+      type: 'object',
+      properties: { scenes: { type: 'array', minItems: 3, maxItems: 5, items: SCENE_ITEM } },
+      required: ['scenes'],
+    },
+  },
+  {
+    name: 'set_audio_plan',
+    description: "Change the music. 'add upbeat music' / 'make it cinematic' → music:true with a new musicPrompt (re-generates the bed). 'no music' / 'drop the track' → music:false (removes it).",
+    input_schema: {
+      type: 'object',
+      properties: {
+        music: { type: 'boolean' },
+        musicPrompt: { type: 'string', description: 'Genre/tempo/mood; required when music is true.' },
+      },
+      required: ['music'],
     },
   },
 ];
@@ -79,11 +119,14 @@ export interface ToolOutcome {
   content: string;
   error?: boolean;
   preview?: string;
-  /** When true, the agent loop stops this turn and waits for the next user POST. */
   suspend?: boolean;
 }
 
-interface FirstCutScene {
+export interface ToolContext {
+  sessionId: string;
+}
+
+interface SceneInput {
   title: string;
   description: string;
   imagePrompt: string;
@@ -92,14 +135,48 @@ interface FirstCutScene {
   narration?: string;
 }
 
-export async function executeTool(name: string, input: unknown): Promise<ToolOutcome> {
+function buildScenes(raw: SceneInput[], session: SessionState) {
+  session.scenes.clear();
+  return raw.map((sc, i) => {
+    const id = `S${i + 1}`;
+    session.scenes.set(id, { imagePrompt: sc.imagePrompt, narration: sc.narration, duration: sc.duration });
+    return {
+      id,
+      title: String(sc.title ?? `Scene ${i + 1}`),
+      description: String(sc.description ?? ''),
+      imagePrompt: String(sc.imagePrompt ?? ''),
+      duration: typeof sc.duration === 'number' ? sc.duration : 3,
+      kenBurns: sc.kenBurns ?? 'in',
+      narration: sc.narration ? String(sc.narration) : undefined,
+      castIds: [] as string[],
+      imageStatus: 'idle' as const,
+    };
+  });
+}
+
+function emitStoryboard(scenes: ReturnType<typeof buildScenes>): void {
+  events.broadcast({ type: 'agent-action', action: { kind: 'set_scenes', scenes } });
+  events.broadcast({
+    type: 'agent-action',
+    action: { kind: 'add_block', block: { kind: 'storyboard', id: `blk_${Date.now().toString(36)}`, sceneIds: scenes.map((s) => s.id) } },
+  });
+  events.broadcast({ type: 'agent-action', action: { kind: 'set_status', status: 'storyboarding' } });
+}
+
+function kickMusic(session: SessionState, prompt: string): void {
+  session.musicPrompt = prompt;
+  events.broadcast({ type: 'agent-action', action: { kind: 'set_audio', audio: { kind: 'ai_music', label: 'Music', note: prompt, trackStatus: 'pending' } } });
+  void generateMusicBed(prompt, totalDuration(session));
+}
+
+export async function executeTool(name: string, input: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   const args = (input ?? {}) as Record<string, unknown>;
+  const session = getSession(ctx.sessionId);
 
   switch (name) {
     case 'set_brief': {
       const title = String(args.title ?? '');
-      const description = String(args.logline ?? '');
-      events.broadcast({ type: 'agent-action', action: { kind: 'set_brief', title, description } });
+      events.broadcast({ type: 'agent-action', action: { kind: 'set_brief', title, description: String(args.logline ?? '') } });
       return { content: JSON.stringify({ ok: true }), preview: title };
     }
 
@@ -107,53 +184,70 @@ export async function executeTool(name: string, input: unknown): Promise<ToolOut
       const title = String(args.title ?? '');
       const logline = String(args.logline ?? '');
       const aspect = (args.aspect === '9:16' ? '9:16' : '16:9') as '16:9' | '9:16';
-      const rawScenes = Array.isArray(args.scenes) ? (args.scenes as FirstCutScene[]) : [];
-      const scenes = rawScenes.map((sc, i) => ({
-        id: `S${i + 1}`,
-        title: String(sc.title ?? `Scene ${i + 1}`),
-        description: String(sc.description ?? ''),
-        imagePrompt: String(sc.imagePrompt ?? ''),
-        duration: typeof sc.duration === 'number' ? sc.duration : 3,
-        kenBurns: sc.kenBurns ?? 'in',
-        narration: sc.narration ? String(sc.narration) : undefined,
-        castIds: [] as string[],
-        imageStatus: 'idle' as const,
-      }));
+      session.aspect = aspect;
+      const scenes = buildScenes(Array.isArray(args.scenes) ? (args.scenes as SceneInput[]) : [], session);
 
-      // Fan out store mutations over the bus, reusing existing store actions.
       events.broadcast({ type: 'agent-action', action: { kind: 'set_brief', title, description: logline } });
       events.broadcast({ type: 'agent-action', action: { kind: 'set_aspect', aspect } });
-      events.broadcast({ type: 'agent-action', action: { kind: 'set_scenes', scenes } });
-      events.broadcast({
-        type: 'agent-action',
-        action: { kind: 'add_block', block: { kind: 'storyboard', id: `blk_${Date.now().toString(36)}`, sceneIds: scenes.map((s) => s.id) } },
-      });
-      events.broadcast({ type: 'agent-action', action: { kind: 'set_status', status: 'storyboarding' } });
-
-      // Scene stills — fire-and-forget via Pika MCP (gpt-image-2). No-op if
-      // Pika isn't connected; the storyboard renders placeholders meanwhile.
+      emitStoryboard(scenes);
       generateFirstCutImages(scenes, aspect);
 
-      // Music bed — part of the first cut by default. The agent opts out only
-      // when it has a reason (audioPlan.music === false).
       const audioPlan = (args.audioPlan ?? {}) as { music?: boolean; musicPrompt?: string };
       const includeMusic = audioPlan.music !== false;
-      let musicNote: string | undefined;
-      if (includeMusic) {
-        musicNote = audioPlan.musicPrompt?.trim() || `instrumental score matching: ${logline}`;
-        const totalDuration = scenes.reduce((sum, s) => sum + (s.duration || 3), 0);
-        // Show the track as pending immediately, then fill in when ready.
-        events.broadcast({
-          type: 'agent-action',
-          action: { kind: 'set_audio', audio: { kind: 'ai_music', label: 'Music', note: musicNote, trackStatus: 'pending' } },
-        });
-        void generateMusicBed(musicNote, totalDuration);
-      }
+      if (includeMusic) kickMusic(session, audioPlan.musicPrompt?.trim() || `instrumental score matching: ${logline}`);
 
-      return {
-        content: JSON.stringify({ ok: true, sceneCount: scenes.length, music: includeMusic, musicPrompt: musicNote }),
-        preview: `${title} — ${scenes.length} scenes${includeMusic ? ' + music' : ''}`,
-      };
+      return { content: JSON.stringify({ ok: true, sceneCount: scenes.length, music: includeMusic }), preview: `${title} — ${scenes.length} scenes${includeMusic ? ' + music' : ''}` };
+    }
+
+    case 'patch_scene': {
+      const sceneId = String(args.sceneId ?? '');
+      if (!sceneId) return { content: JSON.stringify({ error: 'sceneId required' }), error: true };
+      const patch: Record<string, unknown> = {};
+      for (const k of ['title', 'description', 'duration', 'kenBurns', 'narration'] as const) {
+        if (args[k] !== undefined) patch[k] = args[k];
+      }
+      const sess = session.scenes.get(sceneId) ?? {};
+      if (typeof args.duration === 'number') sess.duration = args.duration;
+      if (typeof args.narration === 'string') sess.narration = args.narration;
+
+      const newPrompt = typeof args.imagePrompt === 'string' ? args.imagePrompt : undefined;
+      if (newPrompt) {
+        sess.imagePrompt = newPrompt;
+        patch.imageStatus = 'pending';
+      }
+      session.scenes.set(sceneId, sess);
+      if (Object.keys(patch).length) events.broadcast({ type: 'agent-action', action: { kind: 'update_scene', sceneId, patch } });
+      if (newPrompt) void fireSceneImage(sceneId, newPrompt, session.aspect);
+      return { content: JSON.stringify({ ok: true, rerendered: !!newPrompt }), preview: `patched ${sceneId}` };
+    }
+
+    case 'regenerate_scene_image': {
+      const sceneId = String(args.sceneId ?? '');
+      const sess = session.scenes.get(sceneId);
+      const prompt = (typeof args.imagePrompt === 'string' && args.imagePrompt) || sess?.imagePrompt;
+      if (!prompt) return { content: JSON.stringify({ error: `no prompt known for ${sceneId}` }), error: true };
+      if (sess) { sess.imagePrompt = prompt; session.scenes.set(sceneId, sess); }
+      events.broadcast({ type: 'agent-action', action: { kind: 'update_scene', sceneId, patch: { imageStatus: 'pending' } } });
+      void fireSceneImage(sceneId, prompt, session.aspect);
+      return { content: JSON.stringify({ ok: true }), preview: `re-rendering ${sceneId}` };
+    }
+
+    case 'set_scene_count': {
+      const scenes = buildScenes(Array.isArray(args.scenes) ? (args.scenes as SceneInput[]) : [], session);
+      emitStoryboard(scenes);
+      generateFirstCutImages(scenes, session.aspect);
+      return { content: JSON.stringify({ ok: true, sceneCount: scenes.length }), preview: `${scenes.length} scenes` };
+    }
+
+    case 'set_audio_plan': {
+      const music = args.music !== false;
+      if (music) {
+        kickMusic(session, (typeof args.musicPrompt === 'string' && args.musicPrompt.trim()) || session.musicPrompt || 'instrumental score');
+        return { content: JSON.stringify({ ok: true, music: true }), preview: 'new music' };
+      }
+      session.musicPrompt = undefined;
+      events.broadcast({ type: 'agent-action', action: { kind: 'set_audio', audio: { kind: 'silent', label: 'No music', trackStatus: 'idle' } } });
+      return { content: JSON.stringify({ ok: true, music: false }), preview: 'music off' };
     }
 
     default:

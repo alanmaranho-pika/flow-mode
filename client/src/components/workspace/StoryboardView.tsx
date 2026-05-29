@@ -71,7 +71,10 @@ export function StoryboardView() {
                       src={selected.imageUrl}
                       alt={selected.title}
                       style={{ ["--kb-dur" as any]: `${Math.max(0.5, selected.duration || 3)}s` }}
-                      className={cn("h-full w-full object-cover", isPlaying && "kenburns")}
+                      className={cn(
+                        "h-full w-full object-cover",
+                        isPlaying && selected.kenBurns !== "none" && `kenburns-${selected.kenBurns || "in"}`,
+                      )}
                     />
                   ) : (
                     <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-lilac-soft to-transparent text-ink-quaternary">

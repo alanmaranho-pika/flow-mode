@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import Anthropic from '@anthropic-ai/sdk';
 import { TOOL_DEFS, executeTool } from '../agent/tools.js';
 import { SYSTEM_PROMPT } from '../agent/systemPrompt.js';
+import { resetSession } from '../agent/session.js';
 
 /**
  * POST /chat/turn — one interview turn. Ported + simplified from Pika-Editor's
@@ -101,7 +102,7 @@ export async function chatRoutes(app: FastifyInstance): Promise<void> {
             if (aborted) {
               return { type: 'tool_result' as const, tool_use_id: block.id, content: 'aborted', is_error: true };
             }
-            const out = await executeTool(block.name, block.input);
+            const out = await executeTool(block.name, block.input, { sessionId });
             if (out.suspend) suspended = true;
             sse(reply, { type: 'tool_end', name: block.name, error: out.error ?? false, preview: out.preview ?? null });
             return { type: 'tool_result' as const, tool_use_id: block.id, content: out.content, is_error: !!out.error };
@@ -130,6 +131,7 @@ export async function chatRoutes(app: FastifyInstance): Promise<void> {
   app.post('/chat/reset', async (req) => {
     const { sessionId = 'default' } = (req.body ?? {}) as { sessionId?: string };
     conversations.delete(sessionId);
+    resetSession(sessionId);
     return { ok: true };
   });
 }

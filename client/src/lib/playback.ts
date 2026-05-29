@@ -89,15 +89,39 @@ function pauseAudio() {
   audioEl?.pause();
 }
 
-// Auto-pause audio when track changes / project resets
+// Track changed (incl. a late-arriving music bed): tear down the old element;
+// if we're mid-playback, start the new track in sync with the playhead.
 useStore.subscribe((state, prev) => {
-  if (state.project.audio?.trackUrl !== prev?.project.audio?.trackUrl) {
+  const url = state.project.audio?.trackUrl;
+  if (url !== prev?.project.audio?.trackUrl) {
     if (audioEl) {
       audioEl.pause();
       audioEl.src = "";
       audioEl = null;
       currentTrackUrl = null;
     }
+    if (url && usePlayback.getState().isPlaying) syncAudioToPlayhead();
+  }
+});
+
+// ===== Auto-play the first cut =====
+// As soon as the FIRST scene's image is ready, jump to the storyboard tab and
+// start the animatic (ken-burns + music bed). Re-arms when a new cut replaces
+// the scenes, so refinements don't re-trigger but a fresh brief does.
+let hasAutoPlayed = false;
+let lastFirstSceneId: string | null = null;
+useStore.subscribe((state) => {
+  const first = state.project.scenes[0];
+  const firstId = first?.id ?? null;
+  if (firstId !== lastFirstSceneId) {
+    lastFirstSceneId = firstId;
+    hasAutoPlayed = false;
+  }
+  if (!hasAutoPlayed && first?.imageStatus === "ready") {
+    hasAutoPlayed = true;
+    useStore.getState().setActiveTab("storyboard");
+    usePlayback.getState().seek(0, { pause: true });
+    usePlayback.getState().play();
   }
 });
 

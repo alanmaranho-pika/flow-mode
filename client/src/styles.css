@@ -192,15 +192,24 @@
 .thinking-dot:nth-child(2) { animation-delay: 0.15s; }
 .thinking-dot:nth-child(3) { animation-delay: 0.3s; }
 
-/* Ken-Burns slow zoom for animatic playback */
-@keyframes kenburns {
-  0%   { transform: scale(1) translate(0, 0); }
-  100% { transform: scale(1.08) translate(-1%, -1%); }
-}
-.kenburns {
-  animation: kenburns var(--kb-dur, 4s) ease-out forwards;
+/* Ken-Burns drift for animatic playback — directional variants chosen per
+   scene (scene.kenBurns). All run over --kb-dur (the scene duration). */
+@keyframes kenburns-in  { 0% { transform: scale(1) translate(0,0); }      100% { transform: scale(1.09) translate(-1%,-1%); } }
+@keyframes kenburns-out { 0% { transform: scale(1.09) translate(1%,1%); } 100% { transform: scale(1) translate(0,0); } }
+@keyframes kenburns-left  { 0% { transform: scale(1.09) translate(3%,0); }  100% { transform: scale(1.09) translate(-3%,0); } }
+@keyframes kenburns-right { 0% { transform: scale(1.09) translate(-3%,0); } 100% { transform: scale(1.09) translate(3%,0); } }
+.kenburns-in,
+.kenburns-out,
+.kenburns-left,
+.kenburns-right {
   transform-origin: center;
 }
+.kenburns-in    { animation: kenburns-in    var(--kb-dur, 4s) ease-out forwards; }
+.kenburns-out   { animation: kenburns-out   var(--kb-dur, 4s) ease-out forwards; }
+.kenburns-left  { animation: kenburns-left  var(--kb-dur, 4s) ease-in-out forwards; }
+.kenburns-right { animation: kenburns-right var(--kb-dur, 4s) ease-in-out forwards; }
+/* Back-compat alias */
+.kenburns { animation: kenburns-in var(--kb-dur, 4s) ease-out forwards; transform-origin: center; }
 
 /* Animatic crossfade */
 @keyframes animatic-in {
