@@ -11,6 +11,11 @@ export interface Scene {
   videoUrl?: string;
   videoStatus?: "idle" | "pending" | "ready" | "error";
   castIds?: string[]; // which characters appear in this shot
+  // Best-shot flow (script + animatic motion):
+  narration?: string; // optional per-scene voiceover line; agent decides per video
+  kenBurns?: "in" | "out" | "left" | "right" | "none"; // animatic camera drift
+  voiceoverUrl?: string;
+  voiceoverStatus?: "idle" | "pending" | "ready" | "error";
 }
 
 export type AudioKind = "music" | "voiceover" | "sfx" | "silent" | "mixed" | "ai_music";
@@ -72,6 +77,7 @@ export interface Project {
   id: string;
   title?: string;
   description?: string;
+  logline?: string; // best-shot one-line treatment (distinct from description)
   vibe?: Vibe;
   aspect?: AspectRatio;
   references: Reference[];

@@ -1,17 +1,22 @@
 /**
- * Reducer: server SSE events → Zustand store actions.
+ * Reducer: server SSE events (the /events bus) → Zustand store actions.
  *
- * The server runs the agent loop and broadcasts state mutations over /events.
- * This is the single place that maps each event onto an existing store action
- * (setBrief, addBlock, setScenes, updateScene, updateCastMember, …). Unknown
- * event kinds are ignored, and events may arrive out of order — keep handlers
- * tolerant.
- *
- * Phase 1: the type contract + a logging stub. Phase 2 wires each case to the
- * store once the server-side tools emit these events.
+ * The server runs the agent loop and broadcasts state mutations here; this is
+ * the single place mapping each onto an existing store action. Unknown kinds
+ * are ignored and events may arrive out of order — handlers stay tolerant.
  */
 
-// Mirrors server/src/events.ts. Kept loose on payloads the client will refine.
+import { useStore } from "@/lib/store";
+import type {
+  AudioDirection,
+  CastMember,
+  GenUiBlock,
+  Reference,
+  Scene,
+  Vibe,
+} from "@/lib/agent/types";
+
+// Mirrors server/src/events.ts.
 export type AgentAction =
   | { kind: "set_brief"; title: string; description: string }
   | { kind: "set_status"; status: string }
@@ -54,7 +59,83 @@ export type ServerEvent =
   | { type: "gen-bound"; bind: GenBind; status: "pending" | "ready" | "error"; url?: string; errorMessage?: string }
   | { type: "pika-auth-changed"; authenticated: boolean };
 
+function applyAgentAction(action: AgentAction): void {
+  const s = useStore.getState();
+  switch (action.kind) {
+    case "set_brief":
+      s.setBrief(action.title, action.description);
+      break;
+    case "set_aspect":
+      s.setAspect(action.aspect);
+      break;
+    case "set_scenes":
+      s.setScenes(action.scenes as Scene[]);
+      break;
+    case "update_scene":
+      s.updateScene(action.sceneId, action.patch as Partial<Scene>);
+      break;
+    case "add_block":
+      s.addBlock(action.block as GenUiBlock);
+      break;
+    case "set_status":
+      s.setStatus(action.status as Parameters<typeof s.setStatus>[0]);
+      break;
+    case "set_vibe":
+      s.setVibe(action.vibe as Vibe);
+      break;
+    case "patch_vibe_option": {
+      const vibe = s.project.vibe;
+      if (!vibe) break;
+      s.setVibe({
+        ...vibe,
+        options: vibe.options.map((o) => (o.id === action.optionId ? { ...o, imageUrl: action.imageUrl } : o)),
+      });
+      break;
+    }
+    case "set_cast":
+      s.setCast(action.cast as CastMember[]);
+      break;
+    case "update_cast":
+      s.updateCastMember(action.castId, action.patch as Partial<CastMember>);
+      break;
+    case "set_audio":
+      s.setAudio(action.audio as AudioDirection);
+      break;
+    case "add_reference":
+      s.addReference(action.reference as Reference);
+      break;
+    case "patch_block_option": {
+      const blocks = s.blocks.map((b) => {
+        if (b.id !== action.blockId || b.kind !== "ask_visual_probe") return b;
+        return { ...b, options: b.options.map((o) => (o.id === action.optionId ? { ...o, imageUrl: action.imageUrl } : o)) };
+      });
+      useStore.setState({ blocks });
+      break;
+    }
+    case "activity":
+      s.logActivity(action.message, (action.level as Parameters<typeof s.logActivity>[1]) ?? "tool");
+      break;
+  }
+}
+
 export function applyServerEvent(ev: ServerEvent): void {
-  // Phase 1 stub: observe the stream end-to-end. Phase 2 dispatches to the store.
   if (import.meta.env?.DEV) console.info("[sse]", ev);
+  const s = useStore.getState();
+  switch (ev.type) {
+    case "agent-action":
+      applyAgentAction(ev.action);
+      break;
+    case "gen-bound": {
+      // Phase 3: a generation result bound to a scene/cast slot.
+      const { bind, status, url } = ev;
+      const imageStatus = status === "ready" ? ("ready" as const) : status === "error" ? ("error" as const) : ("pending" as const);
+      if (bind.kind === "scene-image") s.updateScene(bind.sceneId, { imageUrl: url, imageStatus });
+      else if (bind.kind === "portrait") s.updateCastMember(bind.castId, { portraitUrl: url, portraitStatus: imageStatus });
+      break;
+    }
+    case "hello":
+    case "pika-live-gen":
+    case "pika-auth-changed":
+      break;
+  }
 }
