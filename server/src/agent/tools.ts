@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { events } from '../events.js';
+import { generateMusicBed } from '../gen/music.js';
 
 /**
  * Server-side agent tools (Anthropic input_schema shape). executeTool runs the
@@ -35,6 +36,21 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
         title: { type: 'string' },
         logline: { type: 'string' },
         aspect: { type: 'string', enum: ['16:9', '9:16'], description: 'Default 16:9; 9:16 only if clearly vertical/social.' },
+        audioPlan: {
+          type: 'object',
+          description: 'Audio for the first cut. Include music BY DEFAULT.',
+          properties: {
+            music: {
+              type: 'boolean',
+              description: 'Include a music bed? Default TRUE. Only set false if the video clearly should not have music (e.g. pure dialogue/voiceover, ASMR, or the user said no music).',
+            },
+            musicPrompt: {
+              type: 'string',
+              description: 'Genre / tempo / mood for the music bed, e.g. "warm acoustic indie folk, gentle fingerpicked guitar, ~80bpm, intimate". Required when music is true.',
+            },
+          },
+          required: ['music'],
+        },
         scenes: {
           type: 'array',
           minItems: 3,
@@ -53,7 +69,7 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
           },
         },
       },
-      required: ['title', 'logline', 'aspect', 'scenes'],
+      required: ['title', 'logline', 'aspect', 'audioPlan', 'scenes'],
     },
   },
 ];
@@ -113,9 +129,25 @@ export async function executeTool(name: string, input: unknown): Promise<ToolOut
       });
       events.broadcast({ type: 'agent-action', action: { kind: 'set_status', status: 'storyboarding' } });
 
+      // Music bed — part of the first cut by default. The agent opts out only
+      // when it has a reason (audioPlan.music === false).
+      const audioPlan = (args.audioPlan ?? {}) as { music?: boolean; musicPrompt?: string };
+      const includeMusic = audioPlan.music !== false;
+      let musicNote: string | undefined;
+      if (includeMusic) {
+        musicNote = audioPlan.musicPrompt?.trim() || `instrumental score matching: ${logline}`;
+        const totalDuration = scenes.reduce((sum, s) => sum + (s.duration || 3), 0);
+        // Show the track as pending immediately, then fill in when ready.
+        events.broadcast({
+          type: 'agent-action',
+          action: { kind: 'set_audio', audio: { kind: 'ai_music', label: 'Music', note: musicNote, trackStatus: 'pending' } },
+        });
+        void generateMusicBed(musicNote, totalDuration);
+      }
+
       return {
-        content: JSON.stringify({ ok: true, sceneCount: scenes.length }),
-        preview: `${title} — ${scenes.length} scenes`,
+        content: JSON.stringify({ ok: true, sceneCount: scenes.length, music: includeMusic, musicPrompt: musicNote }),
+        preview: `${title} — ${scenes.length} scenes${includeMusic ? ' + music' : ''}`,
       };
     }
 

@@ -19,6 +19,7 @@ Only ask a single one-line clarifying question (plain chat, no tool) if the idea
 - title: 2–5 words.
 - logline: one vivid sentence describing the video.
 - aspect: default "16:9". Pick "9:16" only if it's clearly social/vertical/phone-first (TikTok, Reels, Stories).
+- audioPlan: a music bed is part of the first cut BY DEFAULT — set music:true and write a musicPrompt (genre/tempo/mood that fits the video). Only set music:false when the video clearly shouldn't have music: pure dialogue/voiceover pieces, ASMR, or when the user explicitly said no music. When in doubt, include music.
 - scenes: 3–5. Each scene needs:
   - title: a few words.
   - description: what happens in the shot.
