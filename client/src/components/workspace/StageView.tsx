@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStore, isPlayable } from "@/lib/store";
 import { usePlayback } from "@/lib/playback";
@@ -67,23 +68,38 @@ function StageContent({
   // Scenes tab = stills + animatic. Ken-burns only while playing.
   if (selected?.imageUrl) {
     return (
-      <img
-        src={selected.imageUrl}
-        alt={selected.title}
-        style={{ ["--kb-dur" as never]: `${Math.max(0.5, selected.duration || 3)}s` }}
-        className={cn(
-          "h-full w-full object-cover",
-          isPlaying && selected.kenBurns !== "none" && `kenburns-${selected.kenBurns || "in"}`,
+      <div className="relative h-full w-full">
+        <img
+          src={selected.imageUrl}
+          alt={selected.title}
+          style={{ ["--kb-dur" as never]: `${Math.max(0.5, selected.duration || 3)}s` }}
+          className={cn(
+            "h-full w-full object-cover",
+            isPlaying && selected.kenBurns !== "none" && `kenburns-${selected.kenBurns || "in"}`,
+          )}
+        />
+        {/* Re-rendering this scene: keep the old frame, badge the regen. */}
+        {selected.imageStatus === "pending" && (
+          <div className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-ink/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            regenerating
+          </div>
         )}
-      />
+      </div>
     );
   }
 
-  // Generating / building: gradient placeholder (shimmer while a scene image is pending).
+  // Generating / building: gradient placeholder (shimmer + spinner while pending).
   return (
     <ShimmerReveal active={!!selected && selected.imageStatus !== "error"}>
       <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-lilac-soft to-transparent text-[13px] text-ink-quaternary">
-        {selected?.imageStatus === "error" ? "couldn't render this scene" : ""}
+        {selected?.imageStatus === "error" ? (
+          "couldn't render this scene"
+        ) : selected?.imageStatus === "pending" ? (
+          <Loader2 className="h-5 w-5 animate-spin text-lilac-deep" />
+        ) : (
+          ""
+        )}
       </div>
     </ShimmerReveal>
   );

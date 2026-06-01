@@ -33,9 +33,17 @@ export type GenBind =
  * for complex client shapes (vibe/scene/block/cast) are passed through as
  * JSON (`unknown`) so the server need not import client types.
  */
+/** Which element the user's latest edit is acting on — drives UI focus
+ *  (seek/highlight) so the user sees what's changing. */
+export type FocusTarget =
+  | { kind: 'scene'; sceneId: string }
+  | { kind: 'audio' }
+  | { kind: 'subject'; castId?: string };
+
 export type AgentAction =
   | { kind: 'set_brief'; title: string; description: string }
   | { kind: 'set_status'; status: string }
+  | { kind: 'focus'; target: FocusTarget }
   | { kind: 'activity'; message: string; level?: string }
   | { kind: 'add_block'; block: unknown }
   | { kind: 'patch_block_option'; blockId: string; optionId: string; imageUrl: string }

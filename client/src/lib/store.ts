@@ -13,12 +13,21 @@ import type {
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
+// Monotonic token so an auto-clear timer only clears the focus it scheduled.
+let focusToken = 0;
+
 export interface ActivityEntry {
   id: string;
   message: string;
   kind: "thinking" | "tool" | "image" | "done" | "error";
   at: number;
 }
+
+/** The element the latest edit targets — drives transient UI focus/highlight. */
+export type FocusTarget =
+  | { kind: "scene"; sceneId: string }
+  | { kind: "audio" }
+  | { kind: "subject"; castId?: string };
 
 interface State {
   project: Project;
@@ -28,6 +37,7 @@ interface State {
   isAgentThinking: boolean;
   activeTab: "scenes" | "animation";
   activity: ActivityEntry[];
+  focusedTarget: FocusTarget | null;
 
   // actions
   pushUser: (content: string) => string;
@@ -38,6 +48,7 @@ interface State {
   addBlock: (b: GenUiBlock) => void;
   removeBlock: (id: string) => void;
   setActiveTab: (t: State["activeTab"]) => void;
+  setFocus: (t: FocusTarget | null) => void;
   logActivity: (message: string, kind?: ActivityEntry["kind"]) => void;
 
   // project mutations
@@ -75,6 +86,7 @@ export const useStore = create<State>((set) => ({
   isAgentThinking: false,
   activeTab: "scenes",
   activity: [],
+  focusedTarget: null,
 
   pushUser: (content) => {
     const id = newId();
@@ -101,6 +113,15 @@ export const useStore = create<State>((set) => ({
   addBlock: (b) => set((s) => ({ blocks: [...s.blocks.filter((x) => x.kind !== b.kind), b] })),
   removeBlock: (id) => set((s) => ({ blocks: s.blocks.filter((b) => b.id !== id) })),
   setActiveTab: (t) => set({ activeTab: t }),
+  setFocus: (t) => {
+    set({ focusedTarget: t });
+    if (t) {
+      const token = ++focusToken;
+      setTimeout(() => {
+        if (focusToken === token) set({ focusedTarget: null });
+      }, 3200);
+    }
+  },
   logActivity: (message, kind = "tool") =>
     set((s) => ({
       activity: [...s.activity, { id: newId(), message, kind, at: Date.now() }].slice(-30),
@@ -193,6 +214,7 @@ export const useStore = create<State>((set) => ({
       isAgentThinking: false,
       activeTab: "scenes",
       activity: [],
+      focusedTarget: null,
     }),
 }));
 

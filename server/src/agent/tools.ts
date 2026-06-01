@@ -163,6 +163,10 @@ function emitStoryboard(scenes: ReturnType<typeof buildScenes>): void {
   events.broadcast({ type: 'agent-action', action: { kind: 'set_status', status: 'storyboarding' } });
 }
 
+function focus(target: { kind: 'scene'; sceneId: string } | { kind: 'audio' } | { kind: 'subject'; castId?: string }): void {
+  events.broadcast({ type: 'agent-action', action: { kind: 'focus', target } });
+}
+
 function kickMusic(session: SessionState, prompt: string): void {
   session.musicPrompt = prompt;
   events.broadcast({ type: 'agent-action', action: { kind: 'set_audio', audio: { kind: 'ai_music', label: 'Music', note: prompt, trackStatus: 'pending' } } });
@@ -202,6 +206,7 @@ export async function executeTool(name: string, input: unknown, ctx: ToolContext
     case 'patch_scene': {
       const sceneId = String(args.sceneId ?? '');
       if (!sceneId) return { content: JSON.stringify({ error: 'sceneId required' }), error: true };
+      focus({ kind: 'scene', sceneId });
       const patch: Record<string, unknown> = {};
       for (const k of ['title', 'description', 'duration', 'kenBurns', 'narration'] as const) {
         if (args[k] !== undefined) patch[k] = args[k];
@@ -227,6 +232,7 @@ export async function executeTool(name: string, input: unknown, ctx: ToolContext
       const prompt = (typeof args.imagePrompt === 'string' && args.imagePrompt) || sess?.imagePrompt;
       if (!prompt) return { content: JSON.stringify({ error: `no prompt known for ${sceneId}` }), error: true };
       if (sess) { sess.imagePrompt = prompt; session.scenes.set(sceneId, sess); }
+      focus({ kind: 'scene', sceneId });
       events.broadcast({ type: 'agent-action', action: { kind: 'update_scene', sceneId, patch: { imageStatus: 'pending' } } });
       void fireSceneImage(sceneId, prompt, session.aspect);
       return { content: JSON.stringify({ ok: true }), preview: `re-rendering ${sceneId}` };
@@ -236,10 +242,12 @@ export async function executeTool(name: string, input: unknown, ctx: ToolContext
       const scenes = buildScenes(Array.isArray(args.scenes) ? (args.scenes as SceneInput[]) : [], session);
       emitStoryboard(scenes);
       generateFirstCutImages(scenes, session.aspect);
+      if (scenes[0]) focus({ kind: 'scene', sceneId: scenes[0].id });
       return { content: JSON.stringify({ ok: true, sceneCount: scenes.length }), preview: `${scenes.length} scenes` };
     }
 
     case 'set_audio_plan': {
+      focus({ kind: 'audio' });
       const music = args.music !== false;
       if (music) {
         kickMusic(session, (typeof args.musicPrompt === 'string' && args.musicPrompt.trim()) || session.musicPrompt || 'instrumental score');

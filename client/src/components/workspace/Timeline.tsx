@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { usePlayback } from "@/lib/playback";
@@ -8,6 +8,7 @@ import { usePlayback } from "@/lib/playback";
  *  "Generating…" while the music bed is pending. */
 export function Timeline() {
   const project = useStore((s) => s.project);
+  const focused = useStore((s) => s.focusedTarget);
   const idx = usePlayback((p) => p.idx);
   const progress = usePlayback((p) => p.progress);
   const seek = usePlayback((p) => p.seek);
@@ -36,32 +37,45 @@ export function Timeline() {
 
       {/* scene strip */}
       <div className="flex items-center gap-2">
-        {scenes.map((s, i) => (
-          <button
-            key={s.id}
-            onClick={() => seek(i, { pause: true })}
-            style={{ flexGrow: s.duration || 3 }}
-            className={cn(
-              "relative h-[56px] flex-1 shrink-0 overflow-hidden rounded-xl transition-all",
-              idx === i ? "ring-2 ring-ink" : "ring-1 ring-border",
-            )}
-          >
-            {s.imageUrl ? (
-              <img src={s.imageUrl} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-white/60 text-[11px] text-ink-quaternary">
-                {s.imageStatus === "error" ? "—" : ""}
-              </div>
-            )}
-          </button>
-        ))}
+        {scenes.map((s, i) => {
+          const isFocused = focused?.kind === "scene" && focused.sceneId === s.id;
+          return (
+            <button
+              key={s.id}
+              onClick={() => seek(i, { pause: true })}
+              style={{ flexGrow: s.duration || 3 }}
+              className={cn(
+                "relative h-[56px] flex-1 shrink-0 overflow-hidden rounded-xl transition-all",
+                isFocused ? "ring-2 ring-lilac-deep" : idx === i ? "ring-2 ring-ink" : "ring-1 ring-border",
+              )}
+            >
+              {s.imageUrl ? (
+                <img src={s.imageUrl} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-white/60 text-[11px] text-ink-quaternary">
+                  {s.imageStatus === "error" ? "—" : ""}
+                </div>
+              )}
+              {s.imageStatus === "pending" && (
+                <div className="absolute inset-0 flex items-center justify-center bg-ink/25 backdrop-blur-[1px]">
+                  <Loader2 className="h-4 w-4 animate-spin text-white" />
+                </div>
+              )}
+            </button>
+          );
+        })}
         <button className="flex h-[56px] w-[56px] items-center justify-center rounded-xl bg-ink/5 text-ink-tertiary hover:bg-ink/10">
           <Plus className="h-4 w-4" />
         </button>
       </div>
 
       {/* audio row */}
-      <div className="relative flex items-center gap-3 rounded-xl bg-lilac-soft px-4 py-2">
+      <div
+        className={cn(
+          "relative flex items-center gap-3 rounded-xl bg-lilac-soft px-4 py-2 transition-all",
+          focused?.kind === "audio" && "ring-2 ring-lilac-deep",
+        )}
+      >
         <span className="text-[12px] font-medium text-lilac-deep">
           {audioPending
             ? "Generating…"

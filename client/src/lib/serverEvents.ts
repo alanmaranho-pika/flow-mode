@@ -7,6 +7,7 @@
  */
 
 import { useStore } from "@/lib/store";
+import { usePlayback } from "@/lib/playback";
 import type {
   AudioDirection,
   CastMember,
@@ -16,10 +17,16 @@ import type {
   Vibe,
 } from "@/lib/agent/types";
 
+export type FocusTarget =
+  | { kind: "scene"; sceneId: string }
+  | { kind: "audio" }
+  | { kind: "subject"; castId?: string };
+
 // Mirrors server/src/events.ts.
 export type AgentAction =
   | { kind: "set_brief"; title: string; description: string }
   | { kind: "set_status"; status: string }
+  | { kind: "focus"; target: FocusTarget }
   | { kind: "activity"; message: string; level?: string }
   | { kind: "add_block"; block: unknown }
   | { kind: "patch_block_option"; blockId: string; optionId: string; imageUrl: string }
@@ -80,6 +87,15 @@ function applyAgentAction(action: AgentAction): void {
     case "set_status":
       s.setStatus(action.status as Parameters<typeof s.setStatus>[0]);
       break;
+    case "focus": {
+      // Seek the timeline/stage to the edited scene so the user sees the change.
+      if (action.target.kind === "scene") {
+        const i = s.project.scenes.findIndex((sc) => sc.id === action.target.sceneId);
+        if (i >= 0) usePlayback.getState().seek(i, { pause: true });
+      }
+      s.setFocus(action.target);
+      break;
+    }
     case "set_vibe":
       s.setVibe(action.vibe as Vibe);
       break;
