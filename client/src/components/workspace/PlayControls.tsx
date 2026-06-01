@@ -1,6 +1,7 @@
 import { Play, Pause, Volume2, VolumeX, Maximize2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { usePlayback } from "@/lib/playback";
+import { cn } from "@/lib/utils";
 
 function fmt(s: number): string {
   const m = Math.floor(s / 60);
@@ -36,10 +37,13 @@ export function PlayControls({ onFullscreen }: { onFullscreen: () => void }) {
       <span className="font-mono text-[12px] tabular-nums text-ink-tertiary">{fmt(elapsed)}</span>
       <button
         onClick={toggle}
-        aria-label={isPlaying ? "Pause" : "Play"}
-        className="flex h-12 w-12 items-center justify-center rounded-2xl bg-ink text-white transition-colors hover:bg-ink/90"
+        aria-label={isPlaying ? "Previewing" : "Preview"}
+        className="flex h-12 items-center rounded-2xl bg-ink px-5 text-white transition-colors hover:bg-ink/90"
       >
-        {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
+        <span className={cn("flex items-center gap-2", isPlaying && "animate-pulse")}>
+          {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
+          <span className="text-[14px] font-medium">{isPlaying ? "Previewing" : "Preview"}</span>
+        </span>
       </button>
       <span className="font-mono text-[12px] tabular-nums text-ink-tertiary">{fmt(total)}</span>
       <button
