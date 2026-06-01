@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { ensureAssetDir } from '../state.js';
+import { ensureAssetDir, emptyAssetDir } from '../state.js';
 import { events, type GenBind } from '../events.js';
 import { generateImage } from './pika-mcp.js';
 import { isAuthenticated } from './pika-auth.js';
@@ -26,7 +26,9 @@ export async function fireSceneImage(sceneId: string, prompt: string, aspect: '1
     if (!url) { bound(bind, 'error', undefined, 'no image url returned'); return; }
     const { buf, ext } = await download(url);
     const dir = ensureAssetDir('stills');
-    const name = `${sceneId}.${ext}`;
+    // Unique per generation so a regenerated/new-session still never collides
+    // with a browser-cached (immutable) URL from a previous render.
+    const name = `${sceneId}-${Date.now().toString(36)}.${ext}`;
     writeFileSync(path.join(dir, name), buf);
     bound(bind, 'ready', `/assets/stills/${name}`);
   } catch (e) {
@@ -47,6 +49,8 @@ export function generateFirstCutImages(
     console.info('[gen] Pika not connected — skipping scene images (storyboard shows placeholders)');
     return;
   }
+  // A brand-new cut supersedes any previous one — clear old stills from disk.
+  emptyAssetDir('stills');
   for (const sc of scenes) {
     if (sc.imagePrompt) void fireSceneImage(sc.id, sc.imagePrompt, aspect);
   }
