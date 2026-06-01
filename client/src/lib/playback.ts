@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { useStore } from "./store";
+import { useStore, isPlayable } from "./store";
 
 interface PlaybackState {
   isPlaying: boolean;
@@ -7,10 +7,16 @@ interface PlaybackState {
   /** 0..1 progress within current scene */
   progress: number;
   manualOverrideAt: number;
+  muted: boolean;
+  /** Latches true once the cut first becomes playable; cleared on a new cut.
+   *  Keeps the playable layout (tabs + play controls) during a single-scene
+   *  refinement re-render instead of bouncing back to the pill loader. */
+  hasBeenPlayable: boolean;
   play: () => void;
   pause: () => void;
   toggle: () => void;
   seek: (idx: number, opts?: { pause?: boolean }) => void;
+  setMuted: (m: boolean) => void;
   _tick: (idx: number, progress: number) => void;
 }
 
@@ -19,6 +25,8 @@ export const usePlayback = create<PlaybackState>((set, get) => ({
   idx: 0,
   progress: 0,
   manualOverrideAt: 0,
+  muted: false,
+  hasBeenPlayable: false,
   play: () => {
     const scenes = useStore.getState().project.scenes;
     if (!scenes.length) return;
@@ -41,6 +49,10 @@ export const usePlayback = create<PlaybackState>((set, get) => ({
     if (opts?.pause) pauseAudio();
     else syncAudioToPlayhead();
   },
+  setMuted: (m) => {
+    set({ muted: m });
+    if (audioEl) audioEl.muted = m;
+  },
   _tick: (idx, progress) => set({ idx, progress }),
 }));
 
@@ -59,11 +71,12 @@ function ensureAudio(url: string) {
   }
   audioEl = new Audio(url);
   audioEl.preload = "auto";
+  audioEl.muted = usePlayback.getState().muted;
   currentTrackUrl = url;
   return audioEl;
 }
 
-function elapsedSeconds(): number {
+export function elapsedSeconds(): number {
   const { idx, progress } = usePlayback.getState();
   const scenes = useStore.getState().project.scenes;
   let t = 0;
@@ -104,10 +117,11 @@ useStore.subscribe((state, prev) => {
   }
 });
 
-// ===== Auto-play the first cut =====
-// As soon as the FIRST scene's image is ready, jump to the storyboard tab and
-// start the animatic (ken-burns + music bed). Re-arms when a new cut replaces
-// the scenes, so refinements don't re-trigger but a fresh brief does.
+// ===== Auto-play the first cut, once =====
+// When the whole cut is PLAYABLE (every scene image resolved + audio ready or
+// agent-chosen-silent), play the full animatic once on the Scenes tab. Re-arms
+// when a new cut replaces the scenes, so a refinement edit doesn't re-trigger
+// but a fresh brief does.
 let hasAutoPlayed = false;
 let lastFirstSceneId: string | null = null;
 useStore.subscribe((state) => {
@@ -116,12 +130,16 @@ useStore.subscribe((state) => {
   if (firstId !== lastFirstSceneId) {
     lastFirstSceneId = firstId;
     hasAutoPlayed = false;
+    if (usePlayback.getState().hasBeenPlayable) usePlayback.setState({ hasBeenPlayable: false });
   }
-  if (!hasAutoPlayed && first?.imageStatus === "ready") {
-    hasAutoPlayed = true;
-    useStore.getState().setActiveTab("storyboard");
-    usePlayback.getState().seek(0, { pause: true });
-    usePlayback.getState().play();
+  if (isPlayable(state.project)) {
+    if (!usePlayback.getState().hasBeenPlayable) usePlayback.setState({ hasBeenPlayable: true });
+    if (!hasAutoPlayed) {
+      hasAutoPlayed = true;
+      useStore.getState().setActiveTab("scenes");
+      usePlayback.getState().seek(0, { pause: true });
+      usePlayback.getState().play();
+    }
   }
 });
 

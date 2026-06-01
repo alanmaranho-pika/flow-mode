@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useStore } from "@/lib/store";
 import { ProjectSidebar } from "@/components/sidebar/ProjectSidebar";
 import { Workspace } from "@/components/workspace/Workspace";
 import { ChatComposer } from "@/components/chat/ChatComposer";
@@ -20,20 +19,19 @@ export const Route = createFileRoute("/")({
 });
 
 function Editor() {
-  const project = useStore((s) => s.project);
-  const hasStoryboard = project.scenes.length > 0;
-  const [manualCollapsed, setManualCollapsed] = useState(false);
-  // sidebar auto-collapses once storyboard exists (matches Figma frame 03)
-  const collapsed = manualCollapsed || hasStoryboard;
+  // Sidebar is a collapsed minimal header by default (clean canvas); the user
+  // opens the full project panel via the top-left opener.
+  const [open, setOpen] = useState(false);
+  const collapsed = !open;
 
   return (
     <div className="flex h-screen w-screen bg-canvas overflow-hidden">
       <ActivityLog />
-      <ProjectSidebar collapsed={collapsed} onCollapse={() => setManualCollapsed(true)} />
+      <ProjectSidebar collapsed={collapsed} onCollapse={() => setOpen(false)} />
 
       <main className="relative flex flex-1 flex-col">
         <div className="flex-1 overflow-hidden">
-          <Workspace sidebarCollapsed={collapsed} onOpenSidebar={() => setManualCollapsed(false)} />
+          <Workspace sidebarCollapsed={collapsed} onOpenSidebar={() => setOpen(true)} />
         </div>
 
         <div className="shrink-0">

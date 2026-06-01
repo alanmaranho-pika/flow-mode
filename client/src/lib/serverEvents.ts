@@ -129,7 +129,8 @@ export function applyServerEvent(ev: ServerEvent): void {
       // Phase 3: a generation result bound to a scene/cast slot.
       const { bind, status, url } = ev;
       const imageStatus = status === "ready" ? ("ready" as const) : status === "error" ? ("error" as const) : ("pending" as const);
-      if (bind.kind === "scene-image") s.updateScene(bind.sceneId, { imageUrl: url, imageStatus });
+      // On pending (re-render), keep the existing image so the stage doesn't flash to a placeholder.
+      if (bind.kind === "scene-image") s.updateScene(bind.sceneId, url ? { imageUrl: url, imageStatus } : { imageStatus });
       else if (bind.kind === "portrait") s.updateCastMember(bind.castId, { portraitUrl: url, portraitStatus: imageStatus });
       break;
     }

@@ -1,0 +1,90 @@
+import { useRef } from "react";
+import { cn } from "@/lib/utils";
+import { useStore, isPlayable } from "@/lib/store";
+import { usePlayback } from "@/lib/playback";
+import { ShimmerReveal } from "@/components/reveal/ShimmerReveal";
+import { PillLoader } from "./PillLoader";
+import { PlayControls } from "./PlayControls";
+
+/** The center column: the aspect-locked stage frame + the below-stage slot
+ *  (PillLoader while generating, PlayControls once playable). Used from the
+ *  first "generating" moment (before scenes exist) through the playable cut. */
+export function StageView() {
+  const project = useStore((s) => s.project);
+  const tab = useStore((s) => s.activeTab);
+  const idx = usePlayback((p) => p.idx);
+  const isPlaying = usePlayback((p) => p.isPlaying);
+  const hasBeenPlayable = usePlayback((p) => p.hasBeenPlayable);
+  const scenes = project.scenes;
+  const selected = scenes[idx] ?? scenes[0];
+  // Latched so a single-scene refinement re-render keeps the play controls.
+  const playable = isPlayable(project) || hasBeenPlayable;
+
+  const aspectCls = project.aspect === "9:16" ? "aspect-[9/16] max-w-[340px]" : "aspect-video max-w-[820px]";
+  const stageRef = useRef<HTMLDivElement>(null);
+  const stageKey = selected ? `${selected.id}-${idx}-${tab}` : "stage-empty";
+  const onFullscreen = () => {
+    void stageRef.current?.requestFullscreen?.().catch(() => {});
+  };
+
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-6">
+      <div
+        ref={stageRef}
+        key={stageKey}
+        className={cn(
+          "animatic-in w-full overflow-hidden rounded-3xl bg-white ring-1 ring-border shadow-[0_18px_60px_rgba(13,13,13,0.06)]",
+          aspectCls,
+        )}
+      >
+        <StageContent tab={tab} selected={selected} isPlaying={isPlaying} />
+      </div>
+
+      <div className="flex h-12 items-center justify-center">
+        {playable ? <PlayControls onFullscreen={onFullscreen} /> : <PillLoader />}
+      </div>
+    </div>
+  );
+}
+
+function StageContent({
+  tab,
+  selected,
+  isPlaying,
+}: {
+  tab: "scenes" | "animation";
+  selected: ReturnType<typeof useStore.getState>["project"]["scenes"][number] | undefined;
+  isPlaying: boolean;
+}) {
+  if (tab === "animation") {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-lilac-soft to-transparent text-[13px] text-ink-quaternary">
+        Animation — coming soon
+      </div>
+    );
+  }
+
+  // Scenes tab = stills + animatic. Ken-burns only while playing.
+  if (selected?.imageUrl) {
+    return (
+      <img
+        src={selected.imageUrl}
+        alt={selected.title}
+        style={{ ["--kb-dur" as never]: `${Math.max(0.5, selected.duration || 3)}s` }}
+        className={cn(
+          "h-full w-full object-cover",
+          isPlaying && selected.kenBurns !== "none" && `kenburns-${selected.kenBurns || "in"}`,
+        )}
+      />
+    );
+  }
+
+  // Generating / building: gradient placeholder (shimmer while a scene image is pending).
+  return (
+    <ShimmerReveal active={!!selected && selected.imageStatus !== "error"}>
+      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-lilac-soft to-transparent text-[13px] text-ink-quaternary">
+        {selected?.imageStatus === "error" ? "couldn't render this scene" : ""}
+      </div>
+    </ShimmerReveal>
+  );
+}

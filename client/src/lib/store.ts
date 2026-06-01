@@ -26,7 +26,7 @@ interface State {
   transcript: TranscriptMessage[];
   blocks: GenUiBlock[];      // active workspace blocks (most recent shown)
   isAgentThinking: boolean;
-  activeTab: "scenes" | "storyboard" | "animation";
+  activeTab: "scenes" | "animation";
   activity: ActivityEntry[];
 
   // actions
@@ -197,3 +197,17 @@ export const useStore = create<State>((set) => ({
 }));
 
 export { newId };
+
+/**
+ * "Playable" = the first cut is fully ready to preview: there are scenes, every
+ * scene image has resolved (ready or errored — a failed still must never block
+ * playback forever), and audio is either absent, agent-chosen-silent, or ready.
+ * Drives the staged UI's building→playable transition.
+ */
+export function isPlayable(project: Project): boolean {
+  const { scenes, audio } = project;
+  if (scenes.length === 0) return false;
+  if (!scenes.every((s) => s.imageStatus === "ready" || s.imageStatus === "error")) return false;
+  if (audio && audio.kind !== "silent" && audio.trackStatus !== "ready") return false;
+  return true;
+}

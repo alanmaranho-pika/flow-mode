@@ -1,0 +1,93 @@
+import { Plus } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useStore } from "@/lib/store";
+import { usePlayback } from "@/lib/playback";
+
+/** The timeline below the stage: ruler · scene-thumbnail strip · audio row · playhead.
+ *  Thumbnails fill in left→right as each scene image resolves; the audio row shows
+ *  "Generating…" while the music bed is pending. */
+export function Timeline() {
+  const project = useStore((s) => s.project);
+  const idx = usePlayback((p) => p.idx);
+  const progress = usePlayback((p) => p.progress);
+  const seek = usePlayback((p) => p.seek);
+  const scenes = project.scenes;
+  const audio = project.audio;
+
+  const totalDur = scenes.reduce((sum, s) => sum + (s.duration || 3), 0) || 1;
+  let elapsed = 0;
+  for (let i = 0; i < idx && i < scenes.length; i++) elapsed += scenes[i].duration || 3;
+  elapsed += progress * (scenes[idx]?.duration || 3);
+  const playheadPct = Math.min(100, (elapsed / totalDur) * 100);
+
+  const audioPending = !!audio && audio.kind !== "silent" && audio.trackStatus === "pending";
+  const audioReady = !!audio && audio.kind !== "silent" && audio.trackStatus === "ready";
+
+  return (
+    <div className="relative flex flex-col gap-2">
+      {/* ruler */}
+      <div className="relative h-3 px-1 text-[10px] text-ink-quaternary">
+        {[5, 10, 15].map((s) => (
+          <span key={s} className="absolute" style={{ left: `${(s / 15) * 100}%` }}>
+            {s}s
+          </span>
+        ))}
+      </div>
+
+      {/* scene strip */}
+      <div className="flex items-center gap-2">
+        {scenes.map((s, i) => (
+          <button
+            key={s.id}
+            onClick={() => seek(i, { pause: true })}
+            style={{ flexGrow: s.duration || 3 }}
+            className={cn(
+              "relative h-[56px] flex-1 shrink-0 overflow-hidden rounded-xl transition-all",
+              idx === i ? "ring-2 ring-ink" : "ring-1 ring-border",
+            )}
+          >
+            {s.imageUrl ? (
+              <img src={s.imageUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-white/60 text-[11px] text-ink-quaternary">
+                {s.imageStatus === "error" ? "—" : ""}
+              </div>
+            )}
+          </button>
+        ))}
+        <button className="flex h-[56px] w-[56px] items-center justify-center rounded-xl bg-ink/5 text-ink-tertiary hover:bg-ink/10">
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* audio row */}
+      <div className="relative flex items-center gap-3 rounded-xl bg-lilac-soft px-4 py-2">
+        <span className="text-[12px] font-medium text-lilac-deep">
+          {audioPending
+            ? "Generating…"
+            : audioReady
+              ? `${audio!.label}${audio!.trackSource ? ` · ${audio!.trackSource}` : ""}`
+              : ""}
+        </span>
+        {(audioPending || audioReady) && (
+          <div className={cn("flex h-5 flex-1 items-end gap-[2px]", audioPending && "opacity-50")}>
+            {Array.from({ length: 80 }).map((_, i) => (
+              <div
+                key={i}
+                className="w-[2px] rounded-full bg-lilac-deep/50"
+                style={{ height: `${30 + Math.sin(i * 0.6) * 40 + ((i * 37) % 30)}%` }}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* orange playhead spans strip + audio */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute top-3 bottom-0 z-10 w-[2px] bg-[color:var(--playhead)]"
+        style={{ left: `calc(${playheadPct}%)` }}
+      />
+    </div>
+  );
+}

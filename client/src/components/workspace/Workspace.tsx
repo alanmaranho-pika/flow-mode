@@ -4,54 +4,53 @@ import { AspectRatioPicker } from "./AspectRatioPicker";
 import { VibePicker } from "./VibePicker";
 import { ReferencesPicker } from "./ReferencesPicker";
 import { CastConfirm } from "./CastConfirm";
-import { StoryboardView } from "./StoryboardView";
 import { TopTabs } from "./TopTabs";
 import { AudioPicker } from "./AudioPicker";
 import { VisualProbePicker } from "./VisualProbePicker";
+import { StageView } from "./StageView";
+import { LeftRail } from "./LeftRail";
+import { SceneScript } from "./SceneScript";
+import { Timeline } from "./Timeline";
+import type { GenUiBlock } from "@/lib/agent/types";
 
 export function Workspace({ sidebarCollapsed, onOpenSidebar }: { sidebarCollapsed: boolean; onOpenSidebar: () => void }) {
   const project = useStore((s) => s.project);
   const blocks = useStore((s) => s.blocks);
-  const messages = useStore((s) => s.messages);
+  const isAgentThinking = useStore((s) => s.isAgentThinking);
+
   const active = blocks[blocks.length - 1];
-  const hasStoryboard = project.scenes.length > 0;
-  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant" && m.content.trim());
+  // An optional interactive probe (vibe/cast/etc.) takes over the center.
+  const askBlock = active && active.kind.startsWith("ask_") ? active : undefined;
+  // "started" = the user has kicked things off; show the stage even before scenes exist.
+  const started = !!project.title || project.scenes.length > 0 || isAgentThinking;
 
   return (
     <div className="flex h-full flex-col">
       <TopTabs sidebarCollapsed={sidebarCollapsed} onOpenSidebar={onOpenSidebar} />
       <div className="relative flex-1 overflow-hidden">
-        {hasStoryboard ? (
-          <StoryboardView />
-        ) : active ? (
-          renderBlock(active)
-        ) : lastAssistant ? (
-          <AgentPrompt text={lastAssistant.content} />
-        ) : !project.title ? (
-          <BlankState />
-        ) : (
-          <div className="flex h-full items-center justify-center text-ink-tertiary text-sm">
-            keep going in chat below…
-          </div>
-        )}
+        {askBlock ? renderBlock(askBlock) : started ? <StageWorkspace /> : <BlankState />}
       </div>
     </div>
   );
 }
 
-function AgentPrompt({ text }: { text: string }) {
+/** The staged build-up: stage (always) + rails/timeline once scenes exist. */
+function StageWorkspace() {
+  const hasScenes = useStore((s) => s.project.scenes.length > 0);
   return (
-    <div className="flex h-full flex-col items-center justify-end px-6 pb-10 text-center">
-      <p className="max-w-[640px] text-[22px] font-medium leading-snug text-ink">{text}</p>
-      <p className="mt-3 text-[12px] uppercase tracking-wider text-ink-quaternary">reply below to keep going</p>
+    <div className="flex h-full">
+      {hasScenes && <LeftRail />}
+      <div className="flex flex-1 flex-col gap-6 px-8 pb-6 pt-2">
+        <StageView />
+        {hasScenes && <Timeline />}
+      </div>
+      {hasScenes && <SceneScript />}
     </div>
   );
 }
 
-function renderBlock(b: ReturnType<typeof useStore.getState>["blocks"][number]) {
+function renderBlock(b: GenUiBlock) {
   switch (b.kind) {
-    case "blank":
-      return <BlankState />;
     case "ask_visual_probe":
       return <VisualProbePicker id={b.id} question={b.question} options={b.options} />;
     case "ask_vibe":
@@ -64,13 +63,7 @@ function renderBlock(b: ReturnType<typeof useStore.getState>["blocks"][number]) 
       return <CastConfirm id={b.id} suggested={b.suggested} question={b.question} />;
     case "ask_audio":
       return <AudioPicker id={b.id} question={b.question} options={b.options} />;
-    case "storyboard":
-      return <StoryboardView />;
-    case "confirm":
-      return (
-        <div className="flex h-full items-center justify-center px-6 text-center">
-          <p className="text-[18px] text-ink-tertiary">{b.message}</p>
-        </div>
-      );
+    default:
+      return null;
   }
 }
