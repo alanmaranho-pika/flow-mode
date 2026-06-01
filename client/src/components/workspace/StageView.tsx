@@ -33,7 +33,7 @@ export function StageView() {
         ref={stageRef}
         key={stageKey}
         className={cn(
-          "animatic-in w-full overflow-hidden rounded-3xl bg-white ring-1 ring-border shadow-[0_18px_60px_rgba(13,13,13,0.06)]",
+          "animatic-in w-full overflow-hidden rounded-3xl bg-white ring-1 ring-border",
           aspectCls,
         )}
       >

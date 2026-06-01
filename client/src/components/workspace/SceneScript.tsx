@@ -1,5 +1,6 @@
 import { useStore } from "@/lib/store";
 import { usePlayback } from "@/lib/playback";
+import { TypeReveal } from "@/components/reveal/TypeReveal";
 
 /** Right rail: the selected scene's heading + subject avatar + script text. */
 export function SceneScript() {
@@ -22,9 +23,12 @@ export function SceneScript() {
       {subject?.portraitUrl && (
         <img src={subject.portraitUrl} alt={subject.name} className="h-9 w-9 rounded-xl object-cover ring-1 ring-border" />
       )}
-      <pre className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-ink-tertiary">
-        {script}
-      </pre>
+      <TypeReveal
+        key={scene.id}
+        text={script}
+        speed={12}
+        className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed text-ink-tertiary"
+      />
     </aside>
   );
 }

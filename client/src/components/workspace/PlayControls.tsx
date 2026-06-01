@@ -37,7 +37,7 @@ export function PlayControls({ onFullscreen }: { onFullscreen: () => void }) {
       <button
         onClick={toggle}
         aria-label={isPlaying ? "Pause" : "Play"}
-        className="flex h-12 w-12 items-center justify-center rounded-2xl bg-ink text-white shadow-[0_8px_24px_rgba(13,13,13,0.18)] transition-colors hover:bg-ink/90"
+        className="flex h-12 w-12 items-center justify-center rounded-2xl bg-ink text-white transition-colors hover:bg-ink/90"
       >
         {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
       </button>
