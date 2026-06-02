@@ -82,29 +82,25 @@ export function ChatComposer() {
               disabled={isThinking}
               className="flex-1 bg-transparent text-[14px] placeholder:text-ink-tertiary focus:outline-none"
             />
-            <button onClick={toggleVoice} aria-label="Start voice" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:text-ink">
-              <Mic className="h-4 w-4" />
-            </button>
-            <button onClick={submit} aria-label="Send" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lilac-soft text-lilac-deep hover:bg-lilac/40">
+            <button onClick={toggleVoice} aria-label="Start voice mode" title="Voice mode" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-lilac-soft text-lilac-deep hover:bg-lilac/40">
               <AudioLines className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Voice toggle (exclusive with text). */}
-        <button
-          onClick={toggleVoice}
-          aria-label={voiceActive ? "Turn voice off" : "Turn voice on"}
+        {/* Voice status indicator (the toggle is the soundwave button inside the input). */}
+        <div
+          aria-hidden
           className={cn(
-            "flex h-11 items-center gap-2 rounded-full px-3 text-[11px] uppercase tracking-wider ring-1 transition-colors",
-            voiceActive ? "bg-lilac text-white ring-transparent" : "bg-white text-ink-tertiary ring-border hover:text-ink",
+            "flex h-11 items-center gap-2 rounded-full px-3 text-[11px] uppercase tracking-wider ring-1",
+            voiceActive ? "bg-lilac text-white ring-transparent" : "bg-white text-ink-tertiary ring-border",
           )}
         >
           <span className={cn("flex h-5 w-5 items-center justify-center rounded-full", voiceActive ? "bg-white/20" : "bg-ink/5")}>
             <span className={cn("h-2.5 w-2.5 rounded-full", voiceActive ? "bg-white" : "border border-ink-tertiary")} />
           </span>
           {voiceActive ? "ON" : "OFF"}
-        </button>
+        </div>
       </div>
     </div>
   );

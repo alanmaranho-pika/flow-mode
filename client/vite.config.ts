@@ -26,6 +26,8 @@ export default defineConfig({
         // Generation + asset routes (Phase 3).
         "/generate": SERVER,
         "/assets": SERVER,
+        // Voice mode (Phase: voice) — plain JSON routes (status/session/tool/sync).
+        "/voice": SERVER,
       },
     },
   },
