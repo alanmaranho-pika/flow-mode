@@ -115,6 +115,50 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
   },
 ];
 
+/**
+ * Voice-only tools exposed to the OpenAI Realtime agent (NOT to Claude). The
+ * realtime agent delegates creative work to Claude via `delegate_to_claude`
+ * and drives navigation/playback via the direct UI-control tools (which
+ * broadcast `control` agent-actions and run silently on the client).
+ */
+export const VOICE_TOOL_DEFS: Anthropic.Tool[] = [
+  {
+    name: 'delegate_to_claude',
+    description:
+      "Hand a substantive/creative request to the main agent (Claude) — anything that creates or changes the video: the brief/first cut, scenes, script, images, audio. Claude runs the full toolbelt and returns a short summary you read back. Use this for 'make a video about X', 'add a scene', 'make scene 2 moodier', 'no music', etc. Do NOT use it for navigation/playback — call those tools directly.",
+    input_schema: {
+      type: 'object',
+      properties: { brief: { type: 'string', description: 'Clear, complete description of what the user wants, including any style/intent they mentioned. Claude only reads this brief.' } },
+      required: ['brief'],
+    },
+  },
+  {
+    name: 'control_playback',
+    description: "Control the animatic preview. play / pause / restart (restart returns to the start and plays).",
+    input_schema: { type: 'object', properties: { action: { type: 'string', enum: ['play', 'pause', 'restart'] } }, required: ['action'] },
+  },
+  {
+    name: 'set_tab',
+    description: "Switch the workspace tab.",
+    input_schema: { type: 'object', properties: { tab: { type: 'string', enum: ['scenes', 'animation'] } }, required: ['tab'] },
+  },
+  {
+    name: 'goto_scene',
+    description: "Jump the preview to a specific scene by id, e.g. 'S3' for scene 3.",
+    input_schema: { type: 'object', properties: { sceneId: { type: 'string', description: "Scene id like 'S1', 'S2'. For 'scene 3' pass 'S3'." } }, required: ['sceneId'] },
+  },
+  {
+    name: 'set_muted',
+    description: "Mute or unmute the preview audio.",
+    input_schema: { type: 'object', properties: { muted: { type: 'boolean' } }, required: ['muted'] },
+  },
+  {
+    name: 'enter_fullscreen',
+    description: "Expand the preview stage to fullscreen.",
+    input_schema: { type: 'object', properties: {}, required: [] },
+  },
+];
+
 export interface ToolOutcome {
   content: string;
   error?: boolean;
@@ -256,6 +300,40 @@ export async function executeTool(name: string, input: unknown, ctx: ToolContext
       session.musicPrompt = undefined;
       events.broadcast({ type: 'agent-action', action: { kind: 'set_audio', audio: { kind: 'silent', label: 'No music', trackStatus: 'idle' } } });
       return { content: JSON.stringify({ ok: true, music: false }), preview: 'music off' };
+    }
+
+    // ---- Voice-only tools ----
+    case 'delegate_to_claude': {
+      const brief = String(args.brief ?? '').trim();
+      if (!brief) return { content: 'brief is required', error: true };
+      const { runDelegatedTurn } = await import('./delegate.js'); // lazy: avoids static cycle
+      const r = await runDelegatedTurn(ctx.sessionId, brief);
+      if (!r.ok) return { content: r.error ?? 'delegation failed', error: true };
+      return { content: r.summary, preview: r.summary.slice(0, 60) };
+    }
+    case 'control_playback': {
+      const action = args.action === 'pause' ? 'pause' : args.action === 'restart' ? 'restart' : 'play';
+      events.broadcast({ type: 'agent-action', action: { kind: 'control', action } });
+      return { content: JSON.stringify({ ok: true }) };
+    }
+    case 'set_tab': {
+      const action = args.tab === 'animation' ? 'tab_animation' : 'tab_scenes';
+      events.broadcast({ type: 'agent-action', action: { kind: 'control', action } });
+      return { content: JSON.stringify({ ok: true }) };
+    }
+    case 'goto_scene': {
+      const sceneId = String(args.sceneId ?? '');
+      if (!sceneId) return { content: JSON.stringify({ error: 'sceneId required' }), error: true };
+      events.broadcast({ type: 'agent-action', action: { kind: 'control', action: 'goto_scene', arg: sceneId } });
+      return { content: JSON.stringify({ ok: true }) };
+    }
+    case 'set_muted': {
+      events.broadcast({ type: 'agent-action', action: { kind: 'control', action: args.muted ? 'mute' : 'unmute' } });
+      return { content: JSON.stringify({ ok: true }) };
+    }
+    case 'enter_fullscreen': {
+      events.broadcast({ type: 'agent-action', action: { kind: 'control', action: 'fullscreen' } });
+      return { content: JSON.stringify({ ok: true }) };
     }
 
     default:

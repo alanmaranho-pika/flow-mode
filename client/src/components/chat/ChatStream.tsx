@@ -28,9 +28,16 @@ export function ChatStream() {
   }, [messages, pruneEphemeral]);
 
   const ephemeral = messages.filter((m) => m.role === "user" && m.ephemeral);
+  // Latest agent phrase (text or spoken) — keeps the conversation visible.
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant" && m.content.trim());
 
   return (
     <div className="flex min-h-[28px] flex-col items-center gap-1.5 px-4">
+      {lastAssistant && !isThinking && (
+        <div className="max-w-[560px] rounded-2xl bg-white px-4 py-1.5 text-center text-[14px] text-ink ring-1 ring-border">
+          {lastAssistant.content}
+        </div>
+      )}
       {ephemeral.map((m) => (
         <div
           key={m.id}

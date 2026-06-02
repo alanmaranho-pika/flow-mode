@@ -27,6 +27,7 @@ export type AgentAction =
   | { kind: "set_brief"; title: string; description: string }
   | { kind: "set_status"; status: string }
   | { kind: "focus"; target: FocusTarget }
+  | { kind: "control"; action: "play" | "pause" | "restart" | "mute" | "unmute" | "fullscreen" | "tab_scenes" | "tab_animation" | "goto_scene"; arg?: string }
   | { kind: "activity"; message: string; level?: string }
   | { kind: "add_block"; block: unknown }
   | { kind: "patch_block_option"; blockId: string; optionId: string; imageUrl: string }
@@ -94,6 +95,26 @@ function applyAgentAction(action: AgentAction): void {
         if (i >= 0) usePlayback.getState().seek(i, { pause: true });
       }
       s.setFocus(action.target);
+      break;
+    }
+    case "control": {
+      // Voice navigation/playback — drive the existing client actions directly.
+      const pb = usePlayback.getState();
+      switch (action.action) {
+        case "play": pb.play(); break;
+        case "pause": pb.pause(); break;
+        case "restart": pb.seek(0); pb.play(); break;
+        case "mute": pb.setMuted(true); break;
+        case "unmute": pb.setMuted(false); break;
+        case "tab_scenes": s.setActiveTab("scenes"); break;
+        case "tab_animation": s.setActiveTab("animation"); break;
+        case "goto_scene": {
+          const i = s.project.scenes.findIndex((sc) => sc.id === action.arg);
+          if (i >= 0) pb.seek(i, { pause: true });
+          break;
+        }
+        case "fullscreen": s.requestFullscreen(); break;
+      }
       break;
     }
     case "set_vibe":

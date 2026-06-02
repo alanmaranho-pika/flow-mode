@@ -40,10 +40,15 @@ export type FocusTarget =
   | { kind: 'audio' }
   | { kind: 'subject'; castId?: string };
 
+/** Direct UI control (voice navigation): play/pause/tab/seek/mute/fullscreen. */
+export type ControlAction =
+  | 'play' | 'pause' | 'restart' | 'mute' | 'unmute' | 'fullscreen' | 'tab_scenes' | 'tab_animation' | 'goto_scene';
+
 export type AgentAction =
   | { kind: 'set_brief'; title: string; description: string }
   | { kind: 'set_status'; status: string }
   | { kind: 'focus'; target: FocusTarget }
+  | { kind: 'control'; action: ControlAction; arg?: string }
   | { kind: 'activity'; message: string; level?: string }
   | { kind: 'add_block'; block: unknown }
   | { kind: 'patch_block_option'; blockId: string; optionId: string; imageUrl: string }

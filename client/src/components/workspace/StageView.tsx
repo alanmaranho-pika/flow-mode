@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStore, isPlayable } from "@/lib/store";
@@ -27,6 +27,13 @@ export function StageView() {
   const onFullscreen = () => {
     void stageRef.current?.requestFullscreen?.().catch(() => {});
   };
+
+  // Voice "fullscreen" command bumps fullscreenNonce; honor it here.
+  const fullscreenNonce = useStore((s) => s.fullscreenNonce);
+  useEffect(() => {
+    if (fullscreenNonce > 0) onFullscreen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullscreenNonce]);
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6">

@@ -11,7 +11,8 @@ import { useStore } from "@/lib/store";
  */
 
 // Stable session id per page load. The server keys conversation memory by this.
-const SESSION_ID = Math.random().toString(36).slice(2, 12);
+// Exported so voice mode delegates into the SAME Claude conversation.
+export const SESSION_ID = Math.random().toString(36).slice(2, 12);
 
 const TOOL_LABEL: Record<string, string> = {
   set_brief: "noting the brief",

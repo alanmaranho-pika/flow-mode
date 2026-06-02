@@ -38,6 +38,7 @@ interface State {
   activeTab: "scenes" | "animation";
   activity: ActivityEntry[];
   focusedTarget: FocusTarget | null;
+  fullscreenNonce: number; // bumped to request the stage go fullscreen (voice)
 
   // actions
   pushUser: (content: string) => string;
@@ -49,6 +50,7 @@ interface State {
   removeBlock: (id: string) => void;
   setActiveTab: (t: State["activeTab"]) => void;
   setFocus: (t: FocusTarget | null) => void;
+  requestFullscreen: () => void;
   logActivity: (message: string, kind?: ActivityEntry["kind"]) => void;
 
   // project mutations
@@ -87,6 +89,7 @@ export const useStore = create<State>((set) => ({
   activeTab: "scenes",
   activity: [],
   focusedTarget: null,
+  fullscreenNonce: 0,
 
   pushUser: (content) => {
     const id = newId();
@@ -113,6 +116,7 @@ export const useStore = create<State>((set) => ({
   addBlock: (b) => set((s) => ({ blocks: [...s.blocks.filter((x) => x.kind !== b.kind), b] })),
   removeBlock: (id) => set((s) => ({ blocks: s.blocks.filter((b) => b.id !== id) })),
   setActiveTab: (t) => set({ activeTab: t }),
+  requestFullscreen: () => set((s) => ({ fullscreenNonce: s.fullscreenNonce + 1 })),
   setFocus: (t) => {
     set({ focusedTarget: t });
     if (t) {
@@ -215,6 +219,7 @@ export const useStore = create<State>((set) => ({
       activeTab: "scenes",
       activity: [],
       focusedTarget: null,
+      fullscreenNonce: 0,
     }),
 }));
 
