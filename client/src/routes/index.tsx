@@ -1,0 +1,44 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { ProjectSidebar } from "@/components/sidebar/ProjectSidebar";
+import { Workspace } from "@/components/workspace/Workspace";
+import { ChatComposer } from "@/components/chat/ChatComposer";
+import { ChatStream } from "@/components/chat/ChatStream";
+import { ActivityLog } from "@/components/workspace/ActivityLog";
+import { useState } from "react";
+
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Pika — make a video by chatting" },
+      { name: "description", content: "Describe a video, then let Pika guide you through framing, vibe, scenes and animation." },
+      { property: "og:title", content: "Pika — make a video by chatting" },
+      { property: "og:description", content: "Describe a video, then let Pika guide you through framing, vibe, scenes and animation." },
+    ],
+  }),
+  component: Editor,
+});
+
+function Editor() {
+  // Sidebar is a collapsed minimal header by default (clean canvas); the user
+  // opens the full project panel via the top-left opener.
+  const [open, setOpen] = useState(false);
+  const collapsed = !open;
+
+  return (
+    <div className="flex h-screen w-screen bg-canvas overflow-hidden">
+      <ActivityLog />
+      <ProjectSidebar collapsed={collapsed} onCollapse={() => setOpen(false)} />
+
+      <main className="relative flex flex-1 flex-col">
+        <div className="flex-1 overflow-hidden">
+          <Workspace sidebarCollapsed={collapsed} onOpenSidebar={() => setOpen(true)} />
+        </div>
+
+        <div className="shrink-0">
+          <ChatStream />
+          <ChatComposer />
+        </div>
+      </main>
+    </div>
+  );
+}
