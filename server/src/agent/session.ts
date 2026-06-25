@@ -14,6 +14,8 @@ export interface SessionState {
   aspect: '16:9' | '9:16';
   musicPrompt?: string;
   scenes: Map<string, SessionScene>;
+  /** Spoken script readout from the most recent first cut — read aloud in voice mode. */
+  lastCutScript?: string;
 }
 
 const sessions = new Map<string, SessionState>();

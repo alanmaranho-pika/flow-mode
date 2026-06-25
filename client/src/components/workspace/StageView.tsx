@@ -6,6 +6,7 @@ import { usePlayback } from "@/lib/playback";
 import { ShimmerReveal } from "@/components/reveal/ShimmerReveal";
 import { PillLoader } from "./PillLoader";
 import { PlayControls } from "./PlayControls";
+import { VideoStage } from "./VideoStage";
 
 /** The center column: the aspect-locked stage frame + the below-stage slot
  *  (PillLoader while generating, PlayControls once playable). Used from the
@@ -64,15 +65,18 @@ function StageContent({
   selected: ReturnType<typeof useStore.getState>["project"]["scenes"][number] | undefined;
   isPlaying: boolean;
 }) {
-  if (tab === "animation") {
+  // Animation tab = the animated cut. Ready clip plays; otherwise fall back to
+  // the still (so the cut plays end-to-end while scenes are still rendering).
+  if (tab === "animation" && selected?.videoUrl && selected.videoStatus === "ready") {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-lilac-soft to-transparent text-[13px] text-ink-quaternary">
-        Animation — coming soon
+      <div className="relative h-full w-full">
+        <VideoStage scene={selected} />
       </div>
     );
   }
 
-  // Scenes tab = stills + animatic. Ken-burns only while playing.
+  // Scenes tab = stills + animatic; also the Animation-tab fallback. Ken-burns
+  // only while playing.
   if (selected?.imageUrl) {
     return (
       <div className="relative h-full w-full">
@@ -90,6 +94,13 @@ function StageContent({
           <div className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-ink/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
             <Loader2 className="h-3 w-3 animate-spin" />
             regenerating
+          </div>
+        )}
+        {/* Animating this scene into video: badge over the still. */}
+        {tab === "animation" && selected.videoStatus === "pending" && (
+          <div className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-lilac-deep/80 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            animating
           </div>
         )}
       </div>

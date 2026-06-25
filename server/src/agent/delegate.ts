@@ -1,4 +1,5 @@
 import { runTurn } from './loop.js';
+import { getSession } from './session.js';
 
 /**
  * Voice → Claude delegation. The realtime voice agent (gpt-realtime) is light;
@@ -22,11 +23,15 @@ export async function runDelegatedTurn(sessionId: string, brief: string): Promis
   if (!brief.trim()) return { ok: false, summary: '', actions: [], error: 'empty brief' };
   try {
     const r = await runTurn({ sessionId, message: `[voice request] ${brief}` });
-    return {
-      ok: true,
-      summary: r.text || (r.actions.length ? 'Done.' : 'Okay.'),
-      actions: r.actions,
-    };
+    // If this turn produced a first cut, hand the voice agent the scene scripts to read
+    // back. Otherwise (edits, chat) keep Claude's terse prose summary.
+    const session = getSession(sessionId);
+    const madeCut = r.actions.some((a) => a.name === 'generate_first_cut' && a.ok);
+    const summary =
+      madeCut && session.lastCutScript
+        ? session.lastCutScript
+        : r.text || (r.actions.length ? 'Done.' : 'Okay.');
+    return { ok: true, summary, actions: r.actions };
   } catch (err) {
     return { ok: false, summary: '', actions: [], error: err instanceof Error ? err.message : String(err) };
   }

@@ -2,6 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { events } from '../events.js';
 import { generateMusicBed } from '../gen/music.js';
 import { generateFirstCutImages, fireSceneImage } from '../gen/images.js';
+import { fireSceneVideoFromSession, fireAllSceneVideos } from '../gen/videos.js';
 import { getSession, totalDuration, type SessionState } from './session.js';
 
 /**
@@ -112,6 +113,25 @@ export const TOOL_DEFS: Anthropic.Tool[] = [
       },
       required: ['music'],
     },
+  },
+  {
+    name: 'upgrade_scene_to_video',
+    description:
+      "Animate ONE scene's still into a short AI video clip (image→video). Use on an explicit ask like 'animate scene 2', 'make the opening move'. Slower + costlier than a still — only when asked. The clip plays in the Animation tab; the still stays as the fallback.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        sceneId: { type: 'string', description: "Scene id like 'S2'." },
+        motionPrompt: { type: 'string', description: 'OPTIONAL motion direction (camera move, subject action). If omitted, the still prompt drives subtle natural motion.' },
+      },
+      required: ['sceneId'],
+    },
+  },
+  {
+    name: 'upgrade_all_to_video',
+    description:
+      "Animate EVERY scene of the current cut into video clips. Use for 'animate the whole thing', 'make it all move', 'turn this into a video'. Slow + costly — only on an explicit ask.",
+    input_schema: { type: 'object', properties: {}, required: [] },
   },
 ];
 
@@ -235,6 +255,11 @@ export async function executeTool(name: string, input: unknown, ctx: ToolContext
       session.aspect = aspect;
       const scenes = buildScenes(Array.isArray(args.scenes) ? (args.scenes as SceneInput[]) : [], session);
 
+      // Spoken script readout for voice mode (prefer the VO line, fall back to the description).
+      session.lastCutScript = scenes
+        .map((s, i) => `Scene ${i + 1}, ${s.title}. ${(s.narration?.trim() || s.description?.trim() || '')}`.trim())
+        .join(' ');
+
       events.broadcast({ type: 'agent-action', action: { kind: 'set_brief', title, description: logline } });
       events.broadcast({ type: 'agent-action', action: { kind: 'set_aspect', aspect } });
       emitStoryboard(scenes);
@@ -300,6 +325,25 @@ export async function executeTool(name: string, input: unknown, ctx: ToolContext
       session.musicPrompt = undefined;
       events.broadcast({ type: 'agent-action', action: { kind: 'set_audio', audio: { kind: 'silent', label: 'No music', trackStatus: 'idle' } } });
       return { content: JSON.stringify({ ok: true, music: false }), preview: 'music off' };
+    }
+
+    case 'upgrade_scene_to_video': {
+      const sceneId = String(args.sceneId ?? '');
+      if (!sceneId) return { content: JSON.stringify({ error: 'sceneId required' }), error: true };
+      focus({ kind: 'scene', sceneId });
+      events.broadcast({ type: 'agent-action', action: { kind: 'control', action: 'tab_animation' } });
+      events.broadcast({ type: 'agent-action', action: { kind: 'update_scene', sceneId, patch: { videoStatus: 'pending' } } });
+      fireSceneVideoFromSession(session, sceneId, typeof args.motionPrompt === 'string' ? args.motionPrompt : undefined);
+      return { content: JSON.stringify({ ok: true }), preview: `animating ${sceneId}` };
+    }
+
+    case 'upgrade_all_to_video': {
+      events.broadcast({ type: 'agent-action', action: { kind: 'control', action: 'tab_animation' } });
+      for (const sceneId of session.scenes.keys()) {
+        events.broadcast({ type: 'agent-action', action: { kind: 'update_scene', sceneId, patch: { videoStatus: 'pending' } } });
+      }
+      fireAllSceneVideos(session);
+      return { content: JSON.stringify({ ok: true, scenes: session.scenes.size }), preview: 'animating all scenes' };
     }
 
     // ---- Voice-only tools ----

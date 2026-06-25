@@ -14,7 +14,7 @@ export function TopTabs({ sidebarCollapsed, onOpenSidebar }: { sidebarCollapsed:
 
   const tabs: Array<{ id: typeof tab; label: string; enabled: boolean }> = [
     { id: "scenes", label: "Scenes", enabled: true },
-    { id: "animation", label: "Animation", enabled: project.scenes.some((s) => s.videoUrl) || project.status === "rendering" || project.status === "done" },
+    { id: "animation", label: "Animation", enabled: project.scenes.some((s) => s.videoUrl || s.videoStatus === "pending") || project.status === "rendering" || project.status === "done" },
   ];
 
   return (

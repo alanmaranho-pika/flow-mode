@@ -15,6 +15,10 @@ import { getAccessToken, isAuthenticated } from './pika-auth.js';
 const PIKA_MCP_URL = 'https://mcp.pika.me/api/mcp';
 const CALL_TIMEOUT_MS = 300_000; // Pika blocks server-side up to ~260s before returning a task_id
 const POLL_TIMEOUT_MS = 5 * 60_000; // images are quick; cap total poll time
+const VIDEO_POLL_TIMEOUT_MS = 15 * 60_000; // video is far slower than stills
+const VIDEO_POLL_INTERVAL_MS = 3_000; // don't hammer task_status across a 15-min render
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 let client: Client | null = null;
 let connecting: Promise<Client> | null = null;
@@ -165,6 +169,87 @@ export async function generateImage(opts: {
   }
   url = extractAssetUrl(result);
   return url ?? null;
+}
+
+/** Pull {presigned_url, public_url} from an upload_asset result (snake or camel). */
+function parseUploadInfo(result: CallToolResult): { presignedUrl?: string; publicUrl?: string } {
+  const pick = (o: Record<string, unknown>) => ({
+    presignedUrl: (o.presigned_url ?? o.presignedUrl) as string | undefined,
+    publicUrl: (o.public_url ?? o.publicUrl) as string | undefined,
+  });
+  const sc = (result as { structuredContent?: Record<string, unknown> }).structuredContent;
+  if (sc && typeof sc === 'object') {
+    const r = pick(sc);
+    if (r.presignedUrl || r.publicUrl) return r;
+  }
+  if (Array.isArray(result?.content)) {
+    for (const b of result.content) {
+      if ((b as { type?: string }).type !== 'text') continue;
+      const text = String((b as { text?: string }).text ?? '').trim();
+      if (!text.startsWith('{')) continue;
+      try { return pick(JSON.parse(text)); } catch { /* next */ }
+    }
+  }
+  return {};
+}
+
+/**
+ * Stage local bytes on Pika's CDN and return a permanent public HTTPS URL.
+ * upload_asset mints a presigned PUT; we upload the bytes, then the public_url
+ * is reachable by Pika's media tools (localhost /assets URLs are NOT).
+ */
+export async function uploadAsset(bytes: Buffer, filename: string, mime: string): Promise<string | null> {
+  if (!isAuthenticated()) throw new Error('not connected to pika');
+  const res = await callRaw('upload_asset', { filename, mime_type: mime, size_bytes: bytes.length });
+  const { presignedUrl, publicUrl } = parseUploadInfo(res);
+  if (!presignedUrl || !publicUrl) return null;
+  const put = await fetch(presignedUrl, { method: 'PUT', headers: { 'Content-Type': mime }, body: new Uint8Array(bytes) });
+  if (!put.ok) throw new Error(`asset PUT failed ${put.status}`);
+  return publicUrl;
+}
+
+/**
+ * Animate a still into a video clip via Pika MCP (seedance image_to_video).
+ * `imageUrl` MUST be Pika-reachable (use uploadAsset first). Returns the clip
+ * URL. sound is suppressed so the app's music bed stays the only audio.
+ */
+export async function generateVideo(opts: {
+  prompt: string;
+  imageUrl: string;
+  aspect?: '16:9' | '9:16';
+  durationSec?: number;
+  provider?: string;
+}): Promise<string | null> {
+  if (!isAuthenticated()) throw new Error('not connected to pika');
+  const duration = Math.max(4, Math.min(15, Math.round(opts.durationSec ?? 5)));
+  const args: Record<string, unknown> = {
+    provider: opts.provider ?? 'seedance',
+    mode: 'image_to_video',
+    image: opts.imageUrl,
+    prompt: opts.prompt,
+    aspect_ratio: opts.aspect ?? '16:9',
+    duration,
+    sound: false, // keep our music bed; suppress the clip's native audio
+    fast: true, // seedance fast tier: cheaper + faster (720p)
+    background: true, // return a task_id immediately, then poll
+  };
+
+  let result = await callRaw('generate_video', args);
+  let url = extractAssetUrl(result);
+  if (url) return url;
+
+  const task = tryParseTaskShape(result);
+  if (!task?.task_id) return null;
+  const deadline = Date.now() + VIDEO_POLL_TIMEOUT_MS;
+  let status = task.status;
+  while (!isTerminalStatus(status) && Date.now() < deadline) {
+    await sleep(VIDEO_POLL_INTERVAL_MS);
+    result = await callRaw('task_status', { task_id: task.task_id });
+    url = extractAssetUrl(result);
+    if (url) return url;
+    status = tryParseTaskShape(result)?.status ?? status;
+  }
+  return extractAssetUrl(result) ?? null;
 }
 
 export { isAuthenticated };

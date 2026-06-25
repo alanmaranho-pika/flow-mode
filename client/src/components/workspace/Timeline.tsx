@@ -1,7 +1,17 @@
-import { Plus, Loader2 } from "lucide-react";
+import { Plus, Loader2, Video, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { usePlayback } from "@/lib/playback";
+import { SESSION_ID } from "@/lib/agent/runner";
+
+/** Fire a video upgrade directly (same backend as the agent tools). */
+function animate(sceneId?: string): void {
+  void fetch("/generate/video", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionId: SESSION_ID, ...(sceneId ? { sceneId } : {}) }),
+  }).catch(() => {});
+}
 
 /** The timeline below the stage: ruler · scene-thumbnail strip · audio row · playhead.
  *  Thumbnails fill in left→right as each scene image resolves; the audio row shows
@@ -45,7 +55,7 @@ export function Timeline() {
               onClick={() => seek(i, { pause: true })}
               style={{ flexGrow: s.duration || 3 }}
               className={cn(
-                "relative h-[56px] flex-1 shrink-0 overflow-hidden rounded-xl transition-all",
+                "group relative h-[56px] flex-1 shrink-0 overflow-hidden rounded-xl transition-all",
                 isFocused ? "ring-2 ring-lilac-deep" : idx === i ? "ring-2 ring-ink" : "ring-1 ring-border",
               )}
             >
@@ -61,12 +71,46 @@ export function Timeline() {
                   <Loader2 className="h-4 w-4 animate-spin text-white" />
                 </div>
               )}
+              {/* Video upgrade state. */}
+              {s.videoStatus === "pending" ? (
+                <div className="absolute inset-0 flex items-center justify-center bg-lilac-deep/30 backdrop-blur-[1px]">
+                  <Loader2 className="h-4 w-4 animate-spin text-white" />
+                </div>
+              ) : s.videoUrl && s.videoStatus === "ready" ? (
+                <span className="absolute bottom-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-lilac-deep text-white" title="Animated">
+                  <Play className="h-2.5 w-2.5 fill-current" />
+                </span>
+              ) : (
+                s.imageUrl &&
+                s.imageStatus === "ready" && (
+                  <span
+                    role="button"
+                    tabIndex={-1}
+                    onClick={(e) => { e.stopPropagation(); animate(s.id); }}
+                    title="Animate this scene"
+                    className="absolute bottom-1 right-1 flex items-center gap-1 rounded-full bg-ink/70 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-white opacity-0 backdrop-blur-sm transition-opacity hover:bg-lilac-deep group-hover:opacity-100"
+                  >
+                    <Video className="h-2.5 w-2.5" />
+                    Animate
+                  </span>
+                )
+              )}
             </button>
           );
         })}
         <button className="flex h-[56px] w-[56px] items-center justify-center rounded-xl bg-ink/5 text-ink-tertiary hover:bg-ink/10">
           <Plus className="h-4 w-4" />
         </button>
+        {scenes.some((s) => s.imageStatus === "ready") && (
+          <button
+            onClick={() => animate()}
+            title="Animate all scenes into video"
+            className="flex h-[56px] shrink-0 items-center gap-1.5 rounded-xl bg-lilac-soft px-3 text-[12px] font-medium text-lilac-deep transition-colors hover:bg-lilac/40"
+          >
+            <Video className="h-4 w-4" />
+            Animate all
+          </button>
+        )}
       </div>
 
       {/* audio row */}

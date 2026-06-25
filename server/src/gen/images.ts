@@ -49,8 +49,9 @@ export function generateFirstCutImages(
     console.info('[gen] Pika not connected — skipping scene images (storyboard shows placeholders)');
     return;
   }
-  // A brand-new cut supersedes any previous one — clear old stills from disk.
+  // A brand-new cut supersedes any previous one — clear old stills + clips from disk.
   emptyAssetDir('stills');
+  emptyAssetDir('videos');
   for (const sc of scenes) {
     if (sc.imagePrompt) void fireSceneImage(sc.id, sc.imagePrompt, aspect);
   }
